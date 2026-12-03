@@ -15,7 +15,7 @@ MECH 5390/6390 Special Topics: Modern Robotics, Fall 2026, The University of Tex
 
 - Ubuntu 22.04 or 24.04
 - Gazebo Harmonic, with its Python bindings
-- Python 3 with NumPy, and matplotlib for the plots
+- Python 3 with NumPy, and matplotlib and ffmpeg for the plots and the replay video
 - git
 
 The project runs on a CPU and does not need a dedicated GPU.
@@ -30,7 +30,7 @@ sudo apt-get install curl lsb-release gnupg
 sudo curl https://packages.osrfoundation.org/gazebo.gpg --output /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] https://packages.osrfoundation.org/gazebo/ubuntu-stable $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/gazebo-stable.list > /dev/null
 sudo apt-get update
-sudo apt-get install gz-harmonic python3-gz-transport13 python3-numpy python3-matplotlib git
+sudo apt-get install gz-harmonic python3-gz-transport13 python3-numpy python3-matplotlib ffmpeg git
 ```
 
 If ROS 2 is installed on the same computer, run `apt-get install -s gz-harmonic` first and check that it does not remove any `ros-*` packages.
@@ -108,24 +108,25 @@ Optional connection check, which swings joint 1 and prints PASS or FAIL:
 
 Use `/usr/bin/python3` for every script. The Gazebo Python packages are installed for the system Python, so a virtual environment or conda will not find them.
 
-## Plots
+## Plots and replay video
 
 After both controllers have run, draw the figures from `results/basic_run.csv` and `results/avoid_run.csv`:
 
 ```bash
 /usr/bin/python3 scripts/plot_results.py
+/usr/bin/python3 scripts/animate_results.py
 ```
 
-The figures are saved in `docs/media/`, where the project page uses them. The script also prints the numbers for the results table.
+`plot_results.py` saves five figures and prints the numbers for the results table. `animate_results.py` replays both runs side by side as a 3D animation, with the time, the gap between the arm and the ball, and CLEAR or COLLISION. Both save to `docs/media/`, where the project page uses them.
 
 ## Results
 
 | Controller | Largest tracking error | Final position error | Closest approach to the ball |
 | --- | --- | --- | --- |
-| Basic | 358.1 mm | 236.0 mm | Forearm pressed against the ball |
-| Designed | 15.7 mm | 0.0 mm | 87.0 mm |
+| Basic | 358.1 mm | 236.0 mm | Touches it at 3.1 s |
+| Designed | 15.7 mm | 0.0 mm | 67.6 mm |
 
-The closest approach is measured with the capsule model the designed controller uses, so it is the gap between the ball and the capsules around the links. The videos and plots are on the [project page](https://diegodelrio.github.io/panda-obstacle-avoidance/).
+The closest approach is measured between the ball and the arm's collision meshes, the shapes Gazebo uses for contact. The capsule model the controller uses gives 87.0 mm for the designed run: near the ball, the forearm is about 20 mm wider than its capsule. The videos and plots are on the [project page](https://diegodelrio.github.io/panda-obstacle-avoidance/).
 
 ## How it works
 
@@ -163,6 +164,10 @@ $$\dot q_{avoid} = k \, \frac{\max(0,\ d_{safe} - d)}{d_{safe}} \, J_c^T n$$
 
 Here `d` is the gap between the arm and the ball, `c` is the point of the closest capsule's center line that is nearest the ball, `n` points from the ball toward `c`, and `J_c` is the Jacobian of `c`. The arm is modeled as 5 capsules to find `d`.
 
+### Checking the gap with the real shapes (`scripts/arm_meshes.py`)
+
+The capsules are a simplified model, so the results are measured with the arm's collision meshes instead. Each mesh is fixed to one link, whose frame at zero pose `M_link` comes from the joint chain in `model.sdf`. At joint angles `q` the mesh moves with the same product of exponentials as the end-effector, `e^[S1]q1 ⋯ e^[Sk]qk · M_link`. The gap is the distance from the ball's center to the closest point on any mesh triangle, minus the ball's radius.
+
 ### Timing
 
 The control loop runs about 100 times a second. Each pass reads the joint angles and Gazebo's simulation time, computes the joint speeds, and moves the joint targets forward by the joint speeds times the simulated time since the last pass. Because time comes from Gazebo's clock, the path slows down with the simulation if the computer is busy, so the arm never has to catch up.
@@ -187,6 +192,8 @@ scripts/
   test_avoid.py            Checks avoidance.py and run_avoid.py without Gazebo
   path_markers.py          Camera views and path drawing in Gazebo
   plot_results.py          Figures from the logged runs
+  arm_meshes.py            Collision meshes at any joint angles, and their gap to the ball
+  animate_results.py       Side-by-side 3D replay of both runs, with clearance and status
   check_motion.py          Connection check between Python and Gazebo
 results/                   Logged runs (CSV), one row per control pass
 docs/                      Project page (GitHub Pages), videos and figures

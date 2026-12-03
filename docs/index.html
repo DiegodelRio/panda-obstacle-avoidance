@@ -94,6 +94,8 @@
   .clip.basic strong { color: var(--basic-text); }
   .clip.designed strong { color: var(--designed-text); }
   .controls { display: flex; gap: 0.6rem; margin: 0.25rem 0 0; }
+  .replay { margin: 1.25rem 0 0.75rem; max-width: 64rem; }
+  .replay video { width: 100%; height: auto; aspect-ratio: 16 / 9; background: #fff; border: 1px solid var(--rule); border-radius: 4px; cursor: pointer; }
   button {
     font: 600 0.9rem/1 var(--sans);
     color: var(--ink);
@@ -188,6 +190,18 @@
       <span class="item"><span class="mark trail basic"></span><span class="mark trail designed"></span>where the hand actually went</span>
     </p>
 
+    <div class="prose">
+      <h3>Replay with the gap to the ball</h3>
+      <p>The logged runs, redrawn from their joint angles. Each frame places the arm's collision meshes, the shapes Gazebo uses to detect contact, at the angles logged at that moment, and measures the gap between them and the ball. COLLISION means the gap is zero: the arm is touching the ball.</p>
+    </div>
+    <div class="replay" data-pair>
+      <video src="media/comparison.mp4" poster="media/comparison_still.png" muted loop playsinline preload="metadata" aria-label="Replay of both runs side by side with the time, the gap to the ball, and whether the arm is clear or touching the ball"></video>
+    </div>
+    <div class="controls">
+      <button type="button" data-restart>Play from the start</button>
+      <button type="button" data-toggle>Pause</button>
+    </div>
+
     <div class="prose"><h3>Seen from the front</h3></div>
     <div class="pair" data-pair>
       <figure class="clip basic">
@@ -235,6 +249,7 @@
       <p>For the push, the arm is modeled as five capsules: upper arm, elbow, forearm, wrist and hand, each 14 to 15 cm thick. Each pass finds the capsule whose surface is closest to the ball, the gap \(d\) between the two surfaces, the point \(c\) on that capsule's center line closest to the ball, and the unit vector \(n\) from the ball's center toward <span class="nowrap">\(c\).</span> The Jacobian of that point, <span class="nowrap">\(J_c = J_v - [c]\,J_\omega\),</span> uses only the joints before that capsule, since later joints cannot move it. The push is</p>
       $$\dot q_{avoid} = k\, \frac{\max(0,\ d_{safe} - d)}{d_{safe}}\; J_c^{T}\, n, \qquad d_{safe} = 0.30\ \text{m}, \quad k = 20$$
       <p>\(J_c^{T} n\) is the joint motion that moves the closest point straight away from the ball. The push is zero when the arm is more than 30 cm away and grows as it gets closer.</p>
+      <p>The capsules are a simplified model of the arm. The results below measure the gap with the arm's real collision meshes instead. Near the ball, the forearm is about 20 mm wider than its capsule, so the real gap is about 20 mm smaller than the capsule gap the controller uses.</p>
     </div>
   </section>
 
@@ -250,12 +265,12 @@
           <tr><th scope="col">Controller</th><th scope="col">Largest distance<br>from the target</th><th scope="col">Final distance<br>from B</th><th scope="col">Closest approach<br>to the ball</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row"><span class="mark trail basic"></span>Basic</th><td>358.1 mm</td><td>236.0 mm</td><td>touches it</td></tr>
-          <tr><th scope="row"><span class="mark trail designed"></span>Designed</th><td>15.7 mm</td><td>0.0 mm</td><td>87.0 mm</td></tr>
+          <tr><th scope="row"><span class="mark trail basic"></span>Basic</th><td>358.1 mm</td><td>236.0 mm</td><td>touches it at 3.1 s</td></tr>
+          <tr><th scope="row"><span class="mark trail designed"></span>Designed</th><td>15.7 mm</td><td>0.0 mm</td><td>67.6 mm</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="note prose">The closest approach is measured with the capsule model, so it is the gap between the ball and the capsules around the links, not the link surfaces.</p>
+    <p class="note prose">The closest approach is measured between the ball and the arm's collision meshes. The capsule model the controller uses gives 87.0 mm for the designed run.</p>
 
     <figure class="plot">
       <img src="media/tracking_error.png" width="1200" height="672" alt="Tracking error over time on a log scale. Both controllers stay under one millimeter for the first 3 seconds. The basic controller then jumps above 100 millimeters and stays there. The designed controller stays near or below a few millimeters.">
@@ -263,8 +278,8 @@
     </figure>
 
     <figure class="plot">
-      <img src="media/clearance.png" width="1200" height="672" alt="Gap between the arm and the ball over time. The designed controller's gap grows from 87 to about 150 millimeters. The basic controller's gap shrinks to zero at about 4 seconds and goes below zero.">
-      <figcaption><b>Gap between the arm and the ball.</b> Both runs start 87 mm away. The designed controller opens the gap to about 150 mm and never comes closer than where it started. The basic controller closes it, and below zero the capsule around its forearm overlaps the ball because the forearm is pressed against it.</figcaption>
+      <img src="media/clearance.png" width="1200" height="672" alt="Gap between the arm and the ball over time. The designed controller's gap grows from 68 to about 116 millimeters and never drops below 68. The basic controller's gap reaches zero at 3.1 seconds and stays at zero until about 7.4 seconds.">
+      <figcaption><b>Gap between the arm and the ball.</b> Both runs start with the forearm 68 mm from the ball. The designed controller opens the gap to about 116 mm and never comes closer than where it started. The basic controller's forearm touches the ball at 3.1 s and stays pressed against it until about 7.4 s, and its hand hits the ball again near 8 s.</figcaption>
     </figure>
 
     <figure class="plot">

@@ -11,8 +11,8 @@ missing) and saves five PNG figures in docs/media/:
     clearance.png          gap between the arm and the ball over time
     joint_angles.png       the seven joint angles over time
 
-The clearance is recomputed from the logged joint angles with the same capsule
-model the designed controller uses, so both runs are measured the same way.
+The clearance is recomputed from the logged joint angles with the arm's
+collision meshes (arm_meshes.py), the same shapes Gazebo uses for contact.
 
 Run it after both controllers have run in Gazebo:
 
@@ -30,7 +30,8 @@ matplotlib.use("Agg")  # draw straight to files; no window needed
 import matplotlib.pyplot as plt
 import numpy as np
 
-from avoidance import BALL_CENTER, BALL_RADIUS, D_SAFE, arm_clearance
+from arm_meshes import mesh_clearance
+from avoidance import BALL_CENTER, BALL_RADIUS, arm_clearance
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "results"
@@ -78,11 +79,6 @@ def style_axes(ax):
     ax.set_axisbelow(True)
     ax.xaxis.label.set_color(INK)
     ax.yaxis.label.set_color(INK)
-
-
-def signed(value):
-    """Format a whole number with a real minus sign, e.g. -26 -> −26."""
-    return f"{value:.0f}".replace("-", "\u2212")
 
 
 def label_line_end(ax, x, y, text):
@@ -177,21 +173,22 @@ def plot_error(runs):
 
 
 def plot_clearance(runs):
-    """Gap between the arm and the ball over time, from the capsule model."""
+    """Gap between the arm's collision meshes and the ball over time."""
     fig, ax = plt.subplots(figsize=(7.5, 4.2))
     style_axes(ax)
     for _key, run, label, color in runs:
-        clearance_mm = 1000.0 * np.array([arm_clearance(q)[0] for q in run["q"]])
+        clearance_mm = 1000.0 * np.array([mesh_clearance(q) for q in run["q"]])
         ax.plot(run["t"], clearance_mm, color=color, linewidth=2, label=label)
-        label_line_end(ax, run["t"][-1], clearance_mm[-1], f"{label.split()[0]}  (min {signed(clearance_mm.min())} mm)")
+        closest = "touches it" if clearance_mm.min() < 0.5 else f"min {clearance_mm.min():.0f} mm"
+        label_line_end(ax, run["t"][-1], clearance_mm[-1], f"{label.split()[0]}  ({closest})")
         run["clearance_mm"] = clearance_mm
-    for level, text in ((0.0, "touching the ball"), (1000.0 * D_SAFE, "push starts")):
-        ax.axhline(level, color=INK_SECONDARY, linewidth=1, linestyle=":")
-        ax.annotate(text, (0.0, level), xytext=(4, 4), textcoords="offset points",
-                    fontsize=9, color=INK_SECONDARY)
+    ax.axhline(0.0, color=INK_SECONDARY, linewidth=1, linestyle=":")
+    ax.annotate("touching the ball", (0.0, 0.0), xytext=(4, 4), textcoords="offset points",
+                fontsize=9, color=INK_SECONDARY)
     ax.set_xlabel("Time [s]")
     ax.set_ylabel("Arm-to-ball gap [mm]")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 0.88), ncol=2, frameon=False,
+    # The space between the two curves after the basic arm touches the ball is empty.
+    ax.legend(loc="center", bbox_to_anchor=(0.6, 0.33), ncol=1, frameon=False,
               fontsize=9, labelcolor=INK)
     ax.set_title("Clearance between the arm and the ball", color=INK, fontsize=12, loc="left")
     ax.margins(x=0.02)
@@ -252,8 +249,10 @@ def main():
     print()
     for _key, run, label, _color in runs:
         error_mm = 1000.0 * np.linalg.norm(run["p"] - run["p_desired"], axis=1)
+        capsule_mm = 1000.0 * min(arm_clearance(q)[0] for q in run["q"])
         print(f"{label}: largest error {error_mm.max():.1f} mm, final error {error_mm[-1]:.1f} mm, "
-              f"closest approach {run['clearance_mm'].min():.1f} mm")
+              f"closest approach {run['clearance_mm'].min():.1f} mm (collision meshes), "
+              f"{capsule_mm:.1f} mm (capsule model)")
     return 0
 
 
