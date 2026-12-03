@@ -89,6 +89,7 @@ def _load_meshes():
     return meshes
 
 
+# Loaded once, when this file is first imported.
 MESHES = _load_meshes()
 
 
@@ -97,7 +98,11 @@ def arm_triangles(q):
     transforms = link_transforms(q)
     placed = []
     for k, M_link, triangles in MESHES:
+        # Same product of exponentials as fk(): joints 1 to k, then the link's
+        # zero-pose frame.
         T = transforms[k] @ M_link
+        # Move every corner: R p + t. The corners are stored as rows, so they
+        # are multiplied by R transposed.
         placed.append(triangles @ T[:3, :3].T + T[:3, 3])
     return np.concatenate(placed)
 
@@ -112,14 +117,21 @@ def closest_points_on_triangles(p, triangles):
     a, b, c = triangles[:, 0], triangles[:, 1], triangles[:, 2]
     ab, ac = b - a, c - a
     ap, bp, cp = p - a, p - b, p - c
-    dot = lambda u, v: np.einsum("ij,ij->i", u, v)
+    dot = lambda u, v: np.einsum("ij,ij->i", u, v)  # row-by-row dot product
+    # Where p projects along the two edges from each corner. Their signs tell
+    # which corner, edge or inside region holds the closest point.
     d1, d2 = dot(ab, ap), dot(ac, ap)
     d3, d4 = dot(ab, bp), dot(ac, bp)
     d5, d6 = dot(ab, cp), dot(ac, cp)
+    # Proportional to the barycentric weights of p's projection onto the
+    # triangle's plane. A negative one means p is outside the opposite edge.
     va = d3 * d6 - d5 * d4
     vb = d5 * d2 - d1 * d6
     vc = d1 * d4 - d3 * d2
 
+    # Every candidate is computed for every triangle. A division by zero only
+    # happens in a region that does not apply to that triangle, so its result
+    # is never picked.
     with np.errstate(divide="ignore", invalid="ignore"):
         on_ab = a + (d1 / (d1 - d3))[:, None] * ab
         on_ac = a + (d2 / (d2 - d6))[:, None] * ac

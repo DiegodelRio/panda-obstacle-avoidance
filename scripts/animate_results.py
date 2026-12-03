@@ -40,7 +40,7 @@ FPS = 25                 # frames per second of simulated time, so it plays in r
 HOLD_START = 0.5         # s to show the first frame before the move
 HOLD_END = 1.5           # s to show the last frame after the run
 STILL_TIME = 4.0         # s, the moment saved as the still image
-CONTACT = 0.0005         # m; a gap below this counts as touching
+CONTACT = 0.0005         # m; a gap below this counts as touching (contacts settle at about 0)
 
 # Camera: degrees around the vertical axis and above the ground.
 AZIMUTH = 25
@@ -58,6 +58,7 @@ ARM_CONTACT = np.array([0.96, 0.66, 0.66])
 BALL_COLOR = np.array([0.80, 0.30, 0.17])
 TEXT = "#1a1a1a"
 CONTACT_TEXT = "#b3261e"
+# Unit vector pointing toward the light, used for shading.
 LIGHT = np.array([0.4, -0.3, 0.87]) / np.linalg.norm([0.4, -0.3, 0.87])
 
 
@@ -73,6 +74,7 @@ def sphere_triangles(center, radius, rings=14, segments=28):
     triangles = []
     for i in range(rings):
         for j in range(segments):
+            # Split each patch between two rings and two segments into two triangles.
             a, b, c, d = grid[i, j], grid[i, j + 1], grid[i + 1, j], grid[i + 1, j + 1]
             triangles += [(a, c, b), (b, c, d)]
     return np.array(triangles)
@@ -118,12 +120,13 @@ def setup_axes(ax):
 
 def main():
     runs = []
-    for key, label, color, path in RUNS:
+    for _key, label, color, path in RUNS:
         if not path.exists():
             print(f"{path} not found. Run both controllers first.")
             return 1
         runs.append((label, color, load_run(path)))
 
+    # Frame times in simulated seconds: hold on the start, play the run, hold on the end.
     end = max(run["t"][-1] for _l, _c, run in runs)
     move_frames = np.arange(0.0, end, 1.0 / FPS)
     frame_times = np.concatenate([
@@ -139,8 +142,8 @@ def main():
         rows = frame_rows(run["t"], frame_times)
         unique_rows = np.unique(rows)
         gaps = dict(zip(unique_rows, (mesh_clearance(run["q"][r]) for r in unique_rows)))
-        name = ax.text2D(0.5, 1.0, label, transform=ax.transAxes, ha="center",
-                         fontsize=12, fontweight="bold", color=color)
+        ax.text2D(0.5, 1.0, label, transform=ax.transAxes, ha="center",
+                  fontsize=12, fontweight="bold", color=color)
         status = ax.text2D(0.5, 0.95, "", transform=ax.transAxes, ha="center", fontsize=10)
         trail, = ax.plot([], [], [], color=color, linewidth=2.2, zorder=5)
         panels.append({"ax": ax, "run": run, "rows": rows, "gaps": gaps,
@@ -169,6 +172,8 @@ def main():
             path = run["p"][: row + 1]
             panel["trail"].set_data_3d(path[:, 0], path[:, 1], path[:, 2])
 
+            # While touching, the meshes can sink a fraction of a millimeter into
+            # the ball; show that as 0.0 mm rather than a tiny negative number.
             gap_mm = max(gap, 0.0) * 1000.0 if touching else gap * 1000.0
             panel["status"].set_text(f"t = {run['t'][row]:.2f} s  |  clearance = {gap_mm:.1f} mm  |  "
                                      + ("COLLISION" if touching else "CLEAR"))
@@ -176,6 +181,7 @@ def main():
 
     OUTPUT.mkdir(parents=True, exist_ok=True)
     video = OUTPUT / "comparison.mp4"
+    # H.264 video in the yuv420p pixel format plays in every browser.
     writer = FFMpegWriter(fps=FPS, codec="libx264",
                           extra_args=["-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "23"])
     with writer.saving(fig, str(video), dpi=100):
