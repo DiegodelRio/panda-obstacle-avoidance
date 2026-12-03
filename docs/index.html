@@ -265,8 +265,8 @@
           <tr><th scope="col">Controller</th><th scope="col">Largest distance<br>from the target</th><th scope="col">Final distance<br>from B</th><th scope="col">Closest approach<br>to the ball</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row"><span class="mark trail basic"></span>Basic</th><td>358.1 mm</td><td>236.0 mm</td><td>touches it at 3.1 s</td></tr>
-          <tr><th scope="row"><span class="mark trail designed"></span>Designed</th><td>15.7 mm</td><td>0.0 mm</td><td>67.6 mm</td></tr>
+          <tr><th scope="row"><span class="mark trail basic"></span>Basic</th><td>346.6 mm</td><td>269.4 mm</td><td>touches it at 3.1 s</td></tr>
+          <tr><th scope="row"><span class="mark trail designed"></span>Designed</th><td>2.2 mm</td><td>0.0 mm</td><td>67.6 mm</td></tr>
         </tbody>
       </table>
     </div>
@@ -278,8 +278,8 @@
     </figure>
 
     <figure class="plot">
-      <img src="media/clearance.png" width="1200" height="672" alt="Gap between the arm and the ball over time. The designed controller's gap grows from 68 to about 116 millimeters and never drops below 68. The basic controller's gap reaches zero at 3.1 seconds and stays at zero until about 7.4 seconds.">
-      <figcaption><b>Gap between the arm and the ball.</b> Both runs start with the forearm 68 mm from the ball. The designed controller opens the gap to about 116 mm and never comes closer than where it started. The basic controller's forearm touches the ball at 3.1 s and stays pressed against it until about 7.4 s, and its hand hits the ball again near 8 s.</figcaption>
+      <img src="media/clearance.png" width="1200" height="672" alt="Gap between the arm and the ball over time. The designed controller's gap grows from 68 to about 116 millimeters and never drops below 68. The basic controller's gap reaches zero at 3.1 seconds and stays at zero until about 7.5 seconds.">
+      <figcaption><b>Gap between the arm and the ball.</b> Both runs start with the forearm 68 mm from the ball. The designed controller opens the gap to about 116 mm and never comes closer than where it started. The basic controller's forearm touches the ball at 3.1 s and stays pressed against it until about 7.5 s, then the arm touches it again briefly near 8 s.</figcaption>
     </figure>
 
     <figure class="plot">
@@ -304,16 +304,25 @@
       <p>On Ubuntu with Gazebo Harmonic and its Python bindings installed (full steps are in the <a href="https://github.com/DiegodelRio/panda-obstacle-avoidance#install">README</a>):</p>
     </div>
 <pre><code>git clone https://github.com/DiegodelRio/panda-obstacle-avoidance.git
-cd panda-obstacle-avoidance
-
-# Terminal 1: start the simulator (restart it before each run)
+cd panda-obstacle-avoidance</code></pre>
+    <div class="prose">
+      <p>Run one controller at a time, in two terminals. First the basic controller:</p>
+    </div>
+<pre><code># Terminal 1
 bash run_sim.sh
 
-# Terminal 2: run one controller
-/usr/bin/python3 scripts/run_basic.py
+# Terminal 2
+/usr/bin/python3 scripts/run_basic.py</code></pre>
+    <div class="prose">
+      <p>When it finishes, close Gazebo with Ctrl+C in terminal 1 and start it again, so the arm is back at A. Then the designed controller:</p>
+    </div>
+<pre><code># Terminal 1
+bash run_sim.sh
+
+# Terminal 2
 /usr/bin/python3 scripts/run_avoid.py</code></pre>
     <div class="prose">
-      <p>The math can be checked without Gazebo with <code>scripts/test_kinematics.py</code> and <code>scripts/test_avoid.py</code>, and <code>scripts/plot_results.py</code> redraws the figures on this page from the logged runs.</p>
+      <p>The math can be checked without Gazebo with <code>scripts/test_kinematics.py</code> and <code>scripts/test_avoid.py</code>, and <code>scripts/plot_results.py</code> and <code>scripts/animate_results.py</code> redraw the figures and the replay on this page from the logged runs.</p>
     </div>
   </section>
 </main>

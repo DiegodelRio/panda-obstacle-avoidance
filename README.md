@@ -75,9 +75,11 @@ Each test should end with `All ... checks passed.` The last avoidance check simu
 
 ## Run the simulation
 
-Use two terminals, both in the project folder. Restart the simulator before each controller run, so the arm begins at point A.
+Use two terminals, both in the project folder. Run one controller at a time, and start Gazebo fresh for each one, because both runs begin with the arm at point A.
 
-**Terminal 1: start Gazebo**
+### Basic controller
+
+**Terminal 1:** start Gazebo.
 
 ```bash
 bash run_sim.sh
@@ -85,12 +87,33 @@ bash run_sim.sh
 
 The arm rises from straight up and stops with its end-effector at the green dot (point A). The red ball is the obstacle, and the magenta dot is point B.
 
-**Terminal 2: run a controller**
+**Terminal 2:** run the basic controller.
 
 ```bash
-/usr/bin/python3 scripts/run_basic.py     # basic controller
-/usr/bin/python3 scripts/run_avoid.py     # designed controller
+/usr/bin/python3 scripts/run_basic.py
 ```
+
+The forearm runs into the ball about 3 s into the move. When the results print, close Gazebo with Ctrl+C in Terminal 1.
+
+### Designed controller
+
+**Terminal 1:** start Gazebo again, so the arm is back at point A.
+
+```bash
+bash run_sim.sh
+```
+
+**Terminal 2:** run the designed controller.
+
+```bash
+/usr/bin/python3 scripts/run_avoid.py
+```
+
+The elbow swings away from the ball while the end-effector follows the line to B.
+
+If a run prints `The arm is not at point A`, Gazebo was not restarted after the previous run.
+
+### What you see
 
 Each run moves the camera to a preset view and draws the paths in Gazebo:
 
@@ -100,13 +123,17 @@ Each run moves the camera to a preset view and draws the paths in Gazebo:
 
 At the end, each run prints its largest tracking error and saves its data to the `results` folder.
 
-Options for both scripts:
+### Options
+
+Both scripts take these options:
 
 | Option | Effect |
 | --- | --- |
 | `--view iso`, `front`, `top`, `side` or `none` | Camera view set before the run (default `iso`; `none` leaves the camera alone) |
 | `--no-markers` | Don't draw the paths in Gazebo |
 | `--wait` | Set the camera and draw the desired line, then wait for Enter before moving. Use this to start a screen recording first. |
+
+### Troubleshooting
 
 Optional connection check, which swings joint 1 and prints PASS or FAIL:
 
