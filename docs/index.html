@@ -14,7 +14,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
   onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '\\(', right: '\\)', display: false}]});"></script>
 <style>
-  /* Colors come from the simulation: the trails, the dotted desired line, the ball, and points A and B. */
+  /* Colors match the simulation: the orange and blue trails and the gray dotted desired line. */
   :root {
     --ink: #1d2125;
     --ink-2: #545b62;
@@ -27,9 +27,6 @@
     --designed-text: #1b5fae;
     --desired: #7d848a;        /* gray dotted desired line */
     --target: #f2c200;         /* yellow ball: where the hand should be now */
-    --ball: #c4472c;           /* the obstacle */
-    --point-a: #2e9b4a;
-    --point-b: #b2289a;
     --serif: "Source Serif 4", Georgia, serif;
     --sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -77,32 +74,8 @@
   }
   p { margin: 0 0 1rem; }
 
-  /* Header: the title sits above a drawing of the result. */
   header { padding-block: 3.5rem 1rem; }
-  .route { margin: 1.75rem 0 1.5rem; width: 100%; height: auto; }
-  .route .desired { stroke: var(--desired); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 0 17; fill: none; }
-  .route .trail { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 4; }
-  .route .trail.designed { stroke: var(--designed); }
-  .route .trail.basic { stroke: var(--basic); }
-  .route .ball { fill: var(--ball); }
-  .route .point-a { fill: var(--point-a); }
-  .route .point-b { fill: var(--point-b); }
-  .route text { font: 600 15px var(--sans); }
-  .route .label-point { fill: var(--ink); font-size: 17px; }
-  .route .label-basic { fill: var(--basic-text); }
-  .route .label-designed { fill: var(--designed-text); }
-  /* The one animation on the page: both hands leave A together. */
-  .route .trail { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 3.2s cubic-bezier(.45, 0, .25, 1) .3s forwards; }
-  .route .label-basic, .route .label-designed { opacity: 0; animation: appear .5s ease-out 3.1s forwards; }
-  @keyframes draw { to { stroke-dashoffset: 0; } }
-  @keyframes appear { to { opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) {
-    .route .trail { animation: none; stroke-dashoffset: 0; }
-    .route .label-basic, .route .label-designed { animation: none; opacity: 1; }
-  }
-
-  .route-key { display: none; font-family: var(--sans); font-size: 0.95rem; line-height: 1.7; color: var(--ink-2); margin: -0.5rem 0 1.25rem; }
-  .route-key .mark.trail { width: 1.4rem; }
+  header h1 { margin-bottom: 1.75rem; }
   .nowrap { white-space: nowrap; }
   .lede { font-size: 1.25rem; line-height: 1.6; }
   .byline { font-family: var(--sans); font-size: 0.95rem; color: var(--ink-2); line-height: 1.5; }
@@ -172,9 +145,6 @@
     header { padding-block-start: 2.25rem; }
     .lede { font-size: 1.12rem; }
     .pair { grid-template-columns: 1fr; gap: 1.75rem; }
-    .route .label-basic, .route .label-designed { display: none; }
-    .route .label-point { font-size: 32px; transform: translateY(16px); }
-    .route-key { display: block; }
   }
 </style>
 </head>
@@ -182,22 +152,6 @@
 
 <header class="wrap">
   <h1>Panda obstacle avoidance</h1>
-
-  <!-- A drawing of the result: both hands leave A on the dotted line. The basic one is stopped at the ball; the designed one reaches B. -->
-  <svg class="route" viewBox="0 0 1000 186" role="img" aria-labelledby="route-title">
-    <title id="route-title">Both controllers start at A on the dotted line. The basic controller's path breaks off at the ball; the designed controller's path stays on the line to B.</title>
-    <line class="desired" x1="40" y1="128" x2="960" y2="128"/>
-    <circle class="ball" cx="548" cy="70" r="26"/>
-    <path class="trail designed" pathLength="1" d="M40 128 L960 128"/>
-    <path class="trail basic" pathLength="1" d="M40 128 L448 128 C460 128 466 124 470 116 L480 108 L472 98 L492 94 L486 82 L504 80 L500 68 L520 66"/>
-    <circle class="point-a" cx="40" cy="128" r="9"/>
-    <circle class="point-b" cx="960" cy="128" r="9"/>
-    <text class="label-point" x="40" y="162" text-anchor="middle">A</text>
-    <text class="label-point" x="960" y="162" text-anchor="middle">B</text>
-    <text class="label-basic" x="590" y="64">basic: stopped by the ball</text>
-    <text class="label-designed" x="940" y="110" text-anchor="end">designed: stays on the line to B</text>
-  </svg>
-  <p class="route-key"><span class="mark trail basic"></span>basic: stopped by the ball<br><span class="mark trail designed"></span>designed: stays on the line to B</p>
 
   <div class="prose">
     <p class="lede">A 7-joint Franka Panda arm moves its hand along a straight line from A to B. A fixed ball sits where its forearm wants to go. The basic controller follows the line and drives the forearm into the ball. The designed controller follows the same line and uses the arm's spare joint motion to swing the elbow around the ball.</p>
