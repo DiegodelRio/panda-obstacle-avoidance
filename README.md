@@ -41,7 +41,15 @@ If ROS 2 is installed on the same computer, run `apt-get install -s gz-harmonic`
 gz sim shapes.sdf
 ```
 
-A window with six simple shapes should open. Close it, then run:
+A window with six simple shapes should open.
+
+If `gz sim` only prints a list of commands (`help`, `sdf`), ROS 2 is sourced in that terminal, and its setup points `gz` at ROS's own copy of the Gazebo tools. `run_sim.sh` handles this by itself. To check the install by hand, run:
+
+```bash
+GZ_CONFIG_PATH=/usr/share/gz /usr/bin/gz sim shapes.sdf
+```
+
+Close the window, then run:
 
 ```bash
 /usr/bin/python3 -c "from gz.transport13 import Node; import numpy; print('ok')"
@@ -123,8 +131,8 @@ After both controllers have run, draw the figures from `results/basic_run.csv` a
 
 | Controller | Largest tracking error | Final position error | Closest approach to the ball |
 | --- | --- | --- | --- |
-| Basic | 358.1 mm | 236.0 mm | Touches it at 3.1 s |
-| Designed | 15.7 mm | 0.0 mm | 67.6 mm |
+| Basic | 346.6 mm | 269.4 mm | Touches it at 3.1 s |
+| Designed | 2.2 mm | 0.0 mm | 67.6 mm |
 
 The closest approach is measured between the ball and the arm's collision meshes, the shapes Gazebo uses for contact. The capsule model the controller uses gives 87.0 mm for the designed run: near the ball, the forearm is about 20 mm wider than its capsule. The videos and plots are on the [project page](https://diegodelrio.github.io/panda-obstacle-avoidance/).
 
