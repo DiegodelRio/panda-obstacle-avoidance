@@ -5,7 +5,7 @@ run_basic.py - Moves the end-effector from A to B with the basic controller.
 Each pass of the loop does this:
     1. Read the joint angles from Gazebo.
     2. Work out where the end-effector should be right now.
-    3. Turn that into joint speeds with your controller.
+    3. Turn that into joint speeds with the basic controller.
     4. Add those speeds to the joint targets and send the targets to Gazebo.
 
 Restart the simulator before each run so the arm begins at point A:
@@ -13,7 +13,11 @@ Restart the simulator before each run so the arm begins at point A:
     Terminal 1: bash run_sim.sh
     Terminal 2: /usr/bin/python3 scripts/run_basic.py
 
-Each run saves its data to results/basic_run.csv for your plots.
+Options: --view iso|front|top|side|none sets the camera before the run (default iso),
+--no-markers skips drawing the paths in Gazebo, and --wait waits for Enter
+before moving the arm, so you can start a screen recording first.
+
+Each run saves its data to results/basic_run.csv, which plot_results.py reads.
 """
 
 import csv
@@ -23,8 +27,8 @@ from pathlib import Path
 
 import numpy as np
 
-from gz_panda import GzPanda
 from kinematics import fk, skew, space_jacobian
+from path_markers import BASIC_TRAIL_COLOR, PathMarkers, parse_run_args
 
 # The end-effector path [m]. These match the dots in panda_world.sdf.
 POINT_A = np.array([0.35, -0.15, 0.25])
@@ -62,6 +66,10 @@ START_TOLERANCE = 0.02
 
 RESULTS_FILE = Path(__file__).resolve().parent.parent / "results" / "basic_run.csv"
 
+# Command-line help text, and the color of the actual path drawn in Gazebo.
+DESCRIPTION = "Move the Panda from A to B with the basic controller."
+TRAIL_COLOR = BASIC_TRAIL_COLOR
+
 
 def desired_motion(t):
     """Return the desired end-effector position and velocity at time t."""
@@ -81,7 +89,12 @@ def desired_motion(t):
 
 
 def orientation_error(R, R_desired):
-    """Return the small rotation vector that turns R toward R_desired."""
+    """Return the small rotation vector that turns R toward R_desired.
+
+    Each column of R is one of the hand's axes. Crossing it with its desired
+    direction gives a vector along the rotation that lines the two up, so half
+    the sum over the three axes is the rotation still needed.
+    """
     error = np.zeros(3)
     for i in range(3):
         error += np.cross(R[:, i], R_desired[:, i])
@@ -108,7 +121,8 @@ def basic_controller(q, p_desired, v_desired):
     v_command = v_desired + K_POSITION * (p_desired - p)
     twist = np.concatenate([w_command, v_command])
 
-    # Pseudoinverse (Lecture 16): J+ = J^T (J J^T)^-1
+    # 7 joints and 6 numbers to control, so many joint speeds give this twist.
+    # The pseudoinverse (Lecture 16), J+ = J^T (J J^T)^-1, picks the smallest.
     J_pinv = J.T @ np.linalg.inv(J @ J.T)
     return J_pinv @ twist
 
@@ -125,7 +139,12 @@ def save_log(rows):
         writer.writerows(rows)
 
 
-def main():
+def main(argv=None):
+    args = parse_run_args(argv, DESCRIPTION)
+
+    # Imported here, not at the top, so the tests can import this file on a
+    # computer without Gazebo. Only a real run needs the connection.
+    from gz_panda import GzPanda
     panda = GzPanda()
 
     print("Waiting for joint states from Gazebo...")
@@ -139,6 +158,13 @@ def main():
         print("The arm is not at point A. Restart the simulator and try again.")
         return 1
 
+    # Set the camera and draw the desired line before the arm starts moving.
+    # The drawing runs in its own process, so it can never slow this loop.
+    markers = PathMarkers(TRAIL_COLOR, view=args.view, draw=not args.no_markers)
+    markers.start(POINT_A, POINT_B)
+    if args.wait:
+        input("Ready. Start recording, then press Enter here to move the arm.")
+
     # q_target is the pose sent to Gazebo. It starts where the arm already is.
     q_target = START_POSE.copy()
 
@@ -148,37 +174,46 @@ def main():
         panda.send(q_target)
         time.sleep(DT)
 
+    # Time comes from Gazebo's clock, not the computer's. If Gazebo runs slower
+    # than real time (for example while a screen recorder runs), the path slows
+    # down with it, so the arm never falls behind and has to catch up.
     log = []
-    start = time.monotonic()
-    next_pass = start
+    _, _, start = panda.read_with_time()
+    previous = start
+    next_pass = time.monotonic()
 
     while True:
-        t = time.monotonic() - start
+        # Wait for the next pass so the loop stays at LOOP_HZ.
+        next_pass += DT
+        time.sleep(max(0.0, next_pass - time.monotonic()))
+
+        # Read the measured joint angles and the Gazebo time they belong to.
+        q, _, now = panda.read_with_time()
+        q = np.array(q)
+        dt = now - previous  # Gazebo time since the last pass [s]
+        if dt <= 0.0:
+            continue  # Gazebo has not moved on yet, so neither do we
+        previous = now
+        t = now - start
         if t > MOVE_TIME + HOLD_TIME:
             break
-
-        # Read the measured joint angles.
-        q, _ = panda.read()
-        q = np.array(q)
 
         # Compare where the end-effector should be with where it is.
         p_desired, v_desired = desired_motion(t)
         p = fk(q)[:3, 3]
+        markers.update(p_desired, p)
 
         # Ask the controller for joint speeds, within the speed limit.
         qdot = basic_controller(q, p_desired, v_desired)
         qdot = np.clip(qdot, -SPEED_LIMIT, SPEED_LIMIT)
 
-        # Move the joint targets forward by one time step, within the joint limits.
-        q_target = np.clip(q_target + qdot * DT, Q_MIN, Q_MAX)
+        # Move the joint targets forward by the Gazebo time step, within the joint limits.
+        q_target = np.clip(q_target + qdot * dt, Q_MIN, Q_MAX)
         panda.send(q_target)
 
         log.append([t, *p_desired, *p, *q])
 
-        # Wait for the next pass so the loop stays at LOOP_HZ.
-        next_pass += DT
-        time.sleep(max(0.0, next_pass - time.monotonic()))
-
+    markers.stop()
     save_log(log)
 
     # Columns 1 to 3 hold the desired position and columns 4 to 6 the actual one.

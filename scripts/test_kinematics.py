@@ -1,12 +1,11 @@
 #!/usr/bin/python3
 """
-test_kinematics.py - Checks your kinematics.py without running Gazebo.
-
-Run it after each function you finish:
+test_kinematics.py - Checks kinematics.py without running Gazebo.
 
     /usr/bin/python3 scripts/test_kinematics.py
 
-It stops at the first check that fails or is not written yet.
+It compares fk() with two poses from the Panda's model files, and the space
+Jacobian with one estimated numerically. It stops at the first check that fails.
 """
 
 import numpy as np
@@ -30,7 +29,7 @@ JACOBIAN_TOLERANCE = 1e-5
 
 
 def check_screw_axes():
-    """Every joint needs a filled-in axis, and each w must be a unit vector."""
+    """Each joint's rotation axis w must be a unit vector."""
     for number, axis in enumerate(kin.SCREW_AXES, start=1):
         length = np.linalg.norm(axis[:3])
         assert abs(length - 1.0) < 1e-9, f"Joint {number}: |w| is {length:.4f}, not 1"
@@ -98,7 +97,7 @@ def numerical_jacobian(q, step=1e-5):
 
 
 def check_jacobian():
-    """Compare your Jacobian with the numerical one at random poses."""
+    """Compare the space Jacobian with a numerical one at random poses."""
     random = np.random.default_rng(0)
     for _ in range(20):
         q = random.uniform(-2.0, 2.0, 7)

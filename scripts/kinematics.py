@@ -11,8 +11,9 @@ it without the simulator running.
 
 import numpy as np
 
-# Screw axes with the arm at zero pose, one row per joint.
-# Each row is (wx, wy, wz, vx, vy, vz), where v = -w x p.
+# Screw axes with the arm at zero pose, one row per joint, in the base frame.
+# Each row is (wx, wy, wz, vx, vy, vz): w is the joint's rotation axis and
+# v = -w x p, where p is any point on that axis.
 SCREW_AXES = np.array([
     [0.0, 0.0, 1.0, 0.0, 0.0, 0.0],  # Joint 1
     [0.0, 1.0, 0.0, -0.333, 0.0, 0.0],  # Joint 2
@@ -24,6 +25,8 @@ SCREW_AXES = np.array([
 ])
 
 # End-effector pose at zero pose: panda_hand_tcp in the base frame.
+# The hand points down (its z axis is base -z) and is turned 45 degrees about
+# the vertical, so its x and y axes are diagonal in the base frame.
 c = np.cos(np.pi / 4)  # √2/2
 
 M = np.array([
@@ -35,7 +38,7 @@ M = np.array([
 
 
 def skew(w):
-    """Return the 3x3 skew-symmetric matrix [w] of a 3-vector w."""
+    """Return the 3x3 skew-symmetric matrix [w] of a 3-vector w, so [w] x = w × x."""
     return np.array([
         [0.0, -w[2], w[1]],
         [w[2], 0.0, -w[0]],
@@ -44,13 +47,16 @@ def skew(w):
 
 
 def exp_screw(S, theta):
-    """Return the 4x4 matrix e^[S]theta for a screw axis S and an angle theta."""
+    """Return the 4x4 matrix e^[S]theta: the motion of turning one joint by theta."""
     w = S[:3]
     v = S[3:]
     W = skew(w)
 
+    # Rotation part: Rodrigues' formula.
     R = np.eye(3) + np.sin(theta) * W + (1 - np.cos(theta)) * (W @ W)
 
+    # Translation part: p = G(theta) v. It accounts for the joint axis not
+    # passing through the base origin, so points turn about the real axis.
     G = np.eye(3) * theta + (1 - np.cos(theta)) * W + (theta - np.sin(theta)) * (W @ W)
     p = G @ v
 
@@ -62,6 +68,8 @@ def exp_screw(S, theta):
 
 def fk(q):
     """Return the 4x4 end-effector pose T(q) for seven joint angles q."""
+    # Apply the joints in order from the base (joint 1) to the hand (joint 7),
+    # then the hand's zero-pose M.
     T = np.eye(4)
     for i in range(7):
         T = T @ exp_screw(SCREW_AXES[i], q[i])
@@ -69,7 +77,10 @@ def fk(q):
 
 
 def adjoint(T):
-    """Return the 6x6 adjoint matrix Ad_T of a 4x4 transform T."""
+    """Return the 6x6 adjoint Ad_T, which moves a screw axis or twist by the motion T.
+
+    With rows ordered (w, v): Ad_T = [[R, 0], [[p] R, R]].
+    """
     R = T[:3, :3]
     p = T[:3, 3]
     A = np.zeros((6, 6))
@@ -86,8 +97,10 @@ def space_jacobian(q):
     the current pose by joints 1 to i-1.
     """
     J = np.zeros((6, 7))
-    T = np.eye(4)
+    T = np.eye(4)  # motion of joints 1 to i-1; for joint 1 nothing has moved yet
     for i in range(7):
+        # Fill column i before adding joint i to T, because a joint's own angle
+        # does not move its axis. Only the joints before it do.
         J[:, i] = adjoint(T) @ SCREW_AXES[i]
         T = T @ exp_screw(SCREW_AXES[i], q[i])
     return J

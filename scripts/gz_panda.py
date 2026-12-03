@@ -2,7 +2,7 @@
 gz_panda.py - Connection between Python and the Panda in Gazebo.
 
 This file only moves numbers in and out of the simulator. It has no kinematics
-or control logic, so your controllers can stay in plain NumPy and be tested
+or control logic, so the controllers can stay in plain NumPy and be tested
 without Gazebo.
 
 Data flow:
@@ -46,6 +46,7 @@ class GzPanda:
         self._lock = threading.Lock()
         self._q = None
         self._qd = None
+        self._sim_time = None
         self._last_update = None
 
         # One publisher for each joint's command topic.
@@ -72,9 +73,13 @@ class GzPanda:
         if not all(name in positions for name in JOINT_NAMES):
             return
 
+        # Gazebo stamps each message with the simulation time of the measurement.
+        sim_time = msg.header.stamp.sec + 1e-9 * msg.header.stamp.nsec
+
         with self._lock:
             self._q = [positions[name] for name in JOINT_NAMES]
             self._qd = [velocities[name] for name in JOINT_NAMES]
+            self._sim_time = sim_time
             self._last_update = time.monotonic()
 
     def wait_for_state(self, timeout=5.0):
@@ -89,10 +94,19 @@ class GzPanda:
 
     def read(self):
         """Return copies of the latest joint angles [rad] and speeds [rad/s]."""
+        q, qd, _ = self.read_with_time()
+        return q, qd
+
+    def read_with_time(self):
+        """Like read(), plus the simulation time [s] when Gazebo measured them.
+
+        Simulation time can run slower than the computer's clock when the
+        computer is busy, so controllers should use it to measure time.
+        """
         with self._lock:
             if self._q is None:
                 raise RuntimeError("No joint state received yet")
-            return list(self._q), list(self._qd)
+            return list(self._q), list(self._qd), self._sim_time
 
     def send(self, q_target):
         """Send seven joint position targets [rad] to Gazebo."""

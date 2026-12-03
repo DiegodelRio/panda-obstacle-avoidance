@@ -2,13 +2,11 @@
 """
 test_avoid.py - Checks avoidance.py and run_avoid.py without running Gazebo.
 
-Run it after each function you finish:
-
     /usr/bin/python3 scripts/test_avoid.py
 
-It stops at the first check that fails or is not written yet. The last check
-runs the whole A-to-B move in Python, using your kinematics and your designed
-controller, and checks that the arm stays clear of the ball.
+It stops at the first check that fails. The last check runs the whole A-to-B
+move in Python with the designed controller, and checks that the hand stays on
+the path and the arm stays clear of the ball.
 """
 
 import numpy as np
@@ -57,7 +55,7 @@ def check_closest_point():
 
 
 def check_point_jacobian():
-    """Compare your point Jacobian with one estimated by nudging each joint."""
+    """Compare the point Jacobian with one estimated by nudging each joint."""
     random = np.random.default_rng(2)
     for _ in range(10):
         q = random.uniform(-2.0, 2.0, 7)

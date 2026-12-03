@@ -54,25 +54,20 @@ def point_now(p_zero, T):
     """Return where a point fixed to a link is now.
 
     p_zero is the point's position at zero pose, and T is that link's partial
-    product from link_transforms(). Write the point in homogeneous coordinates
-    (x, y, z, 1), multiply by T, and keep the first 3 numbers.
+    product from link_transforms().
     """
-    p_h = np.append(p_zero, 1.0)    # (x, y, z) becomes (x, y, z, 1)
-    return (T @ p_h)[:3]            # move the point, then keep x, y, z
+    p_h = np.append(p_zero, 1.0)  # homogeneous coordinates (x, y, z, 1)
+    return (T @ p_h)[:3]
 
 
 def closest_point_on_segment(a, b, o):
-    """Return the point on the segment from a to b that is closest to point o.
-
-    Project o onto the line through a and b:
-        t = ((o - a) . (b - a)) / |b - a|^2
-    Clip t to the range 0 to 1 so the point stays on the segment, then return
-        c = a + t (b - a)
-    """
-    d = b - a                               # direction along the segment
-    t = np.dot(o - a, d) / np.dot(d, d)     # how far along the segment o projects
-    t = np.clip(t, 0.0, 1.0)                # stay between a and b
-    return a + t * d                        # the closest point on the segment
+    """Return the point on the segment from a to b that is closest to point o."""
+    d = b - a
+    # Projection of o onto the line through a and b, as a fraction of a -> b.
+    t = np.dot(o - a, d) / np.dot(d, d)
+    # Past either end, the closest point is that end, so keep t in [0, 1].
+    t = np.clip(t, 0.0, 1.0)
+    return a + t * d
 
 
 def arm_clearance(q):
@@ -108,14 +103,13 @@ def arm_clearance(q):
 def point_jacobian(J_s, c, k):
     """Return the 3x7 Jacobian of point c, fixed to a link moved by joints 1 to k.
 
-    It works like the hand's Jacobian in the basic controller: c_dot = v_s - [c] w.
-    Use the first k columns of the space Jacobian J_s, and leave the other
-    columns as 0, because joints after k do not move this link.
+    Same idea as the hand Jacobian in run_basic.py: c_dot = v_s - [c] w.
     """
-    J_c = np.zeros((3, 7))              # 3 rows (x, y, z speed of c), 7 joints, all 0 to start
-    J_w = J_s[:3, :k]                   # angular part (w), joints 1 to k
-    J_v = J_s[3:, :k]                   # linear part (v_s), joints 1 to k
-    J_c[:, :k] = J_v - skew(c) @ J_w    # c_dot = v_s - [c] w
+    J_c = np.zeros((3, 7))
+    J_w = J_s[:3, :k]
+    J_v = J_s[3:, :k]
+    # Joints after k do not move this link, so their columns stay 0.
+    J_c[:, :k] = J_v - skew(c) @ J_w
     return J_c
 
 
@@ -124,8 +118,8 @@ def avoidance_velocity(clearance, J_c, n):
 
         qdot_avoid = K_AVOID * max(0, D_SAFE - clearance) / D_SAFE * J_c^T n
 
-    It is 0 when the arm is farther than D_SAFE from the ball, and grows as the
-    arm gets closer.
+    J_c^T n is the joint direction that moves c fastest along n, away from the
+    ball. The push is 0 beyond D_SAFE and grows linearly as the arm gets closer.
     """
-    push = K_AVOID * max(0.0, D_SAFE - clearance) / D_SAFE   # 0 when far, grows when close
-    return push * (J_c.T @ n)                                # joint speeds that move c along n
+    push = K_AVOID * max(0.0, D_SAFE - clearance) / D_SAFE
+    return push * (J_c.T @ n)

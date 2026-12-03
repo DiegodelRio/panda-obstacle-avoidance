@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panda Obstacle Avoidance</title>
+<meta name="description" content="A 7-joint Panda arm follows a straight line from A to B while a null-space controller swings its elbow around a ball. Kinematics and control written from scratch in NumPy, simulated in Gazebo.">
+<meta name="color-scheme" content="light">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '\\(', right: '\\)', display: false}]});"></script>
+<style>
+  /* Colors come from the simulation: the trails, the dotted desired line, the ball, and points A and B. */
+  :root {
+    --ink: #1d2125;
+    --ink-2: #545b62;
+    --rule: #d6dadd;
+    --wash: #f1f3f4;
+    --bg: #ffffff;
+    --basic: #f47230;          /* orange trail, basic controller */
+    --basic-text: #b14e19;     /* the same orange, dark enough for text */
+    --designed: #257de0;       /* blue trail, designed controller */
+    --designed-text: #1b5fae;
+    --desired: #7d848a;        /* gray dotted desired line */
+    --target: #f2c200;         /* yellow ball: where the hand should be now */
+    --ball: #c4472c;           /* the obstacle */
+    --point-a: #2e9b4a;
+    --point-b: #b2289a;
+    --serif: "Source Serif 4", Georgia, serif;
+    --sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 1.125rem/1.65 var(--serif);
+    font-optical-sizing: auto;
+  }
+  img, video, svg { display: block; max-width: 100%; }
+  a { color: var(--designed-text); text-underline-offset: 0.15em; }
+  a:hover { color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--designed); outline-offset: 3px; }
+
+  /* .wrap only sets the sides, so header, section and footer can set top and bottom. */
+  .wrap { max-width: 70rem; margin-inline: auto; padding-inline: 1.5rem; }
+  .prose { max-width: 42rem; }
+
+  h1, h2, h3 { font-family: var(--sans); color: var(--ink); margin: 0; }
+  h1 {
+    font-size: clamp(2.4rem, 6.2vw, 4.4rem);
+    font-weight: 750;
+    font-stretch: 125%;
+    line-height: 1.02;
+    letter-spacing: -0.015em;
+  }
+  h2 {
+    font-size: 1.75rem;
+    font-weight: 700;
+    font-stretch: 115%;
+    line-height: 1.2;
+    margin-bottom: 1rem;
+  }
+  h3 {
+    font-size: 1.15rem;
+    font-weight: 650;
+    font-stretch: 100%;
+    line-height: 1.3;
+    margin: 2rem 0 0.5rem;
+  }
+  p { margin: 0 0 1rem; }
+
+  /* Header: the title sits above a drawing of the result. */
+  header { padding-block: 3.5rem 1rem; }
+  .route { margin: 1.75rem 0 1.5rem; width: 100%; height: auto; }
+  .route .desired { stroke: var(--desired); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 0 17; fill: none; }
+  .route .trail { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 4; }
+  .route .trail.designed { stroke: var(--designed); }
+  .route .trail.basic { stroke: var(--basic); }
+  .route .ball { fill: var(--ball); }
+  .route .point-a { fill: var(--point-a); }
+  .route .point-b { fill: var(--point-b); }
+  .route text { font: 600 15px var(--sans); }
+  .route .label-point { fill: var(--ink); font-size: 17px; }
+  .route .label-basic { fill: var(--basic-text); }
+  .route .label-designed { fill: var(--designed-text); }
+  /* The one animation on the page: both hands leave A together. */
+  .route .trail { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 3.2s cubic-bezier(.45, 0, .25, 1) .3s forwards; }
+  .route .label-basic, .route .label-designed { opacity: 0; animation: appear .5s ease-out 3.1s forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes appear { to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .route .trail { animation: none; stroke-dashoffset: 0; }
+    .route .label-basic, .route .label-designed { animation: none; opacity: 1; }
+  }
+
+  .route-key { display: none; font-family: var(--sans); font-size: 0.95rem; line-height: 1.7; color: var(--ink-2); margin: -0.5rem 0 1.25rem; }
+  .route-key .mark.trail { width: 1.4rem; }
+  .nowrap { white-space: nowrap; }
+  .lede { font-size: 1.25rem; line-height: 1.6; }
+  .byline { font-family: var(--sans); font-size: 0.95rem; color: var(--ink-2); line-height: 1.5; }
+  .byline a { font-weight: 600; }
+
+  /* The divider is drawn inside the content box, so it lines up with the text. */
+  section { padding-block: 2rem 1rem; }
+  section::before, footer::before { content: ""; display: block; border-top: 1px solid var(--rule); margin-bottom: 2.75rem; }
+
+  /* Video pairs: basic on the left, designed on the right, always in that order. */
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 1.5rem 0 0.75rem; }
+  .clip { margin: 0; }
+  .clip video { width: 100%; height: auto; aspect-ratio: 4 / 3; background: #c9c9c9; border-radius: 4px; cursor: pointer; }
+  .clip figcaption { font-family: var(--sans); font-size: 0.95rem; line-height: 1.45; color: var(--ink-2); margin-top: 0.6rem; max-width: 30rem; }
+  .clip figcaption strong { display: block; font-size: 1.05rem; font-weight: 650; }
+  .clip.basic strong { color: var(--basic-text); }
+  .clip.designed strong { color: var(--designed-text); }
+  .controls { display: flex; gap: 0.6rem; margin: 0.25rem 0 0; }
+  button {
+    font: 600 0.9rem/1 var(--sans);
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 0.55rem 0.9rem;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--ink-2); }
+
+  .legend { font-family: var(--sans); font-size: 0.95rem; color: var(--ink-2); line-height: 1.9; margin: 1.5rem 0 0; }
+  .legend span.item { white-space: nowrap; margin-right: 1.1rem; }
+  .mark { display: inline-block; vertical-align: -0.1em; margin-right: 0.35rem; }
+  .mark.dots { width: 2.1rem; height: 0.7rem; background: radial-gradient(circle, var(--desired) 0.24rem, transparent 0.26rem) 0 50% / 0.7rem 0.7rem repeat-x; }
+  .mark.target { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--target); }
+  .mark.trail { width: 2.1rem; height: 0.3rem; border-radius: 0.15rem; vertical-align: 0.15em; }
+  .mark.trail.basic { background: var(--basic); }
+  .mark.trail.designed { background: var(--designed); }
+
+  /* Equations */
+  .katex-display { margin: 1.25rem 0; overflow-x: auto; overflow-y: hidden; padding: 0.25rem 0; }
+  .katex { font-size: 1.08em; }
+
+  /* Results */
+  .table-scroll { overflow-x: auto; margin: 1.25rem 0 0.5rem; }
+  table { border-collapse: collapse; font-family: var(--sans); font-size: 0.98rem; font-variant-numeric: tabular-nums; min-width: 34rem; }
+  th, td { text-align: right; padding: 0.6rem 0 0.6rem 1.75rem; border-bottom: 1px solid var(--rule); }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  thead th { font-weight: 600; color: var(--ink-2); font-size: 0.9rem; vertical-align: bottom; }
+  tbody th { font-weight: 650; }
+  tbody th .mark.trail { width: 1.2rem; }
+  .note { font-family: var(--sans); font-size: 0.9rem; color: var(--ink-2); line-height: 1.5; }
+
+  .plot { margin: 2.25rem 0 0; max-width: 52rem; }
+  .plot img { width: 100%; height: auto; }
+  .plot figcaption { margin-top: 0.5rem; max-width: 42rem; font-size: 1rem; line-height: 1.6; color: var(--ink-2); }
+  .plot figcaption b { color: var(--ink); font-family: var(--sans); font-weight: 650; }
+
+  pre { background: var(--wash); border-radius: 6px; padding: 1rem 1.1rem; overflow-x: auto; font: 0.88rem/1.6 var(--mono); max-width: 42rem; }
+  code { font-family: var(--mono); font-size: 0.88em; }
+  p code, li code { background: var(--wash); border-radius: 4px; padding: 0.1em 0.3em; }
+
+  footer { margin-top: 2rem; padding-block: 1rem 3rem; font-family: var(--sans); font-size: 0.9rem; color: var(--ink-2); line-height: 1.6; }
+  footer p { max-width: 42rem; }
+
+  @media (max-width: 44rem) {
+    .wrap { padding-inline: 1rem; }
+    header { padding-block-start: 2.25rem; }
+    .lede { font-size: 1.12rem; }
+    .pair { grid-template-columns: 1fr; gap: 1.75rem; }
+    .route .label-basic, .route .label-designed { display: none; }
+    .route .label-point { font-size: 32px; transform: translateY(16px); }
+    .route-key { display: block; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <h1>Panda obstacle avoidance</h1>
+
+  <!-- A drawing of the result: both hands leave A on the dotted line. The basic one is stopped at the ball; the designed one reaches B. -->
+  <svg class="route" viewBox="0 0 1000 186" role="img" aria-labelledby="route-title">
+    <title id="route-title">Both controllers start at A on the dotted line. The basic controller's path breaks off at the ball; the designed controller's path stays on the line to B.</title>
+    <line class="desired" x1="40" y1="128" x2="960" y2="128"/>
+    <circle class="ball" cx="548" cy="70" r="26"/>
+    <path class="trail designed" pathLength="1" d="M40 128 L960 128"/>
+    <path class="trail basic" pathLength="1" d="M40 128 L448 128 C460 128 466 124 470 116 L480 108 L472 98 L492 94 L486 82 L504 80 L500 68 L520 66"/>
+    <circle class="point-a" cx="40" cy="128" r="9"/>
+    <circle class="point-b" cx="960" cy="128" r="9"/>
+    <text class="label-point" x="40" y="162" text-anchor="middle">A</text>
+    <text class="label-point" x="960" y="162" text-anchor="middle">B</text>
+    <text class="label-basic" x="590" y="64">basic: stopped by the ball</text>
+    <text class="label-designed" x="940" y="110" text-anchor="end">designed: stays on the line to B</text>
+  </svg>
+  <p class="route-key"><span class="mark trail basic"></span>basic: stopped by the ball<br><span class="mark trail designed"></span>designed: stays on the line to B</p>
+
+  <div class="prose">
+    <p class="lede">A 7-joint Franka Panda arm moves its hand along a straight line from A to B. A fixed ball sits where its forearm wants to go. The basic controller follows the line and drives the forearm into the ball. The designed controller follows the same line and uses the arm's spare joint motion to swing the elbow around the ball.</p>
+    <p class="byline">Diego del Rio<br>MECH 5390/6390 Special Topics: Modern Robotics, The University of Texas at El Paso, Fall 2026<br>
+      <a href="https://github.com/DiegodelRio/panda-obstacle-avoidance">Code and instructions on GitHub</a></p>
+  </div>
+</header>
+
+<main>
+  <section class="wrap" id="videos" aria-labelledby="videos-title">
+    <div class="prose">
+      <h2 id="videos-title">The two controllers, run for run</h2>
+      <p>Both runs start from the same pose with the hand at A and have 8 seconds to reach B, plus 1 second to hold there. The only difference between them is one extra term in the designed controller.</p>
+    </div>
+
+    <div class="pair" data-pair>
+      <figure class="clip basic">
+        <video src="media/basic_iso.mp4" poster="media/basic_iso_poster.jpg" muted loop playsinline preload="metadata" aria-label="Basic controller, angled view"></video>
+        <figcaption><strong>Basic controller</strong>The forearm runs into the ball about 3 seconds in. The ball pushes the arm around and the hand is thrown off the line.</figcaption>
+      </figure>
+      <figure class="clip designed">
+        <video src="media/designed_iso.mp4" poster="media/designed_iso_poster.jpg" muted loop playsinline preload="metadata" aria-label="Designed controller, angled view"></video>
+        <figcaption><strong>Designed controller</strong>The elbow swings away from the ball while the hand stays on the line all the way to B.</figcaption>
+      </figure>
+    </div>
+    <div class="controls">
+      <button type="button" data-restart>Play both from the start</button>
+      <button type="button" data-toggle>Pause</button>
+    </div>
+
+    <p class="legend">
+      <span class="item"><span class="mark dots"></span>desired path</span>
+      <span class="item"><span class="mark target"></span>where the hand should be now</span>
+      <span class="item"><span class="mark trail basic"></span><span class="mark trail designed"></span>where the hand actually went</span>
+    </p>
+
+    <div class="prose"><h3>Seen from the front</h3></div>
+    <div class="pair" data-pair>
+      <figure class="clip basic">
+        <video src="media/basic_side.mp4" poster="media/basic_side_poster.jpg" muted loop playsinline preload="metadata" aria-label="Basic controller, front view"></video>
+        <figcaption><strong>Basic controller</strong>From this side you can see the forearm pressing into the ball and the hand lifting off the line.</figcaption>
+      </figure>
+      <figure class="clip designed">
+        <video src="media/designed_side.mp4" poster="media/designed_side_poster.jpg" muted loop playsinline preload="metadata" aria-label="Designed controller, front view"></video>
+        <figcaption><strong>Designed controller</strong>The upper arm turns the elbow away from the ball from the very start of the move.</figcaption>
+      </figure>
+    </div>
+    <div class="controls">
+      <button type="button" data-restart>Play both from the start</button>
+      <button type="button" data-toggle>Pause</button>
+    </div>
+  </section>
+
+  <section class="wrap" id="how" aria-labelledby="how-title">
+    <div class="prose">
+      <h2 id="how-title">How it works</h2>
+      <p>All of the kinematics and both controllers are written from scratch in Python with NumPy. No robotics library and no ROS are used.</p>
+
+      <h3>The arm and the simulator</h3>
+      <p>The arm is a Franka Emika Panda, simulated in Gazebo Harmonic. About 100 times a second, Python reads the seven joint angles from Gazebo and sends back seven joint targets through gz-transport, Gazebo's own messaging library. The controllers produce joint speeds <span class="nowrap">\(\dot q\),</span> and each pass the targets move forward by <span class="nowrap">\(\dot q\,\Delta t\),</span> where \(\Delta t\) is the simulated time since the last pass. Because time comes from Gazebo's clock, the path slows down with the simulation if the computer is busy.</p>
+
+      <h3>Forward kinematics and the Jacobian</h3>
+      <p>The hand pose comes from the product of exponentials, with each joint's screw axis \(S_i\) and the hand pose \(M\) measured with all joints at zero:</p>
+      $$T(q) = e^{[S_1]q_1}\, e^{[S_2]q_2} \cdots e^{[S_7]q_7}\, M$$
+      <p>The space Jacobian \(J_s = \begin{bmatrix} J_\omega \\ J_v \end{bmatrix}\) has one column per joint: the screw axis of that joint, moved to where the earlier joints have put it. To get the velocity of the hand point \(p\) itself, the linear rows are shifted to the hand:</p>
+      $$J = \begin{bmatrix} J_\omega \\ J_v - [p]\, J_\omega \end{bmatrix} \qquad (6 \times 7)$$
+
+      <h3>The basic controller: follow the line</h3>
+      <p>The desired hand position slides from A to B along a straight line. A quintic time scaling makes it start and stop at rest:</p>
+      $$p_d(t) = A + s(t)\,(B - A), \qquad s(\tau) = 10\tau^3 - 15\tau^4 + 6\tau^5, \quad \tau = t/T$$
+      <p>The controller asks for the desired velocity plus a correction toward the line, keeps the hand pointing down, and converts that hand motion into joint speeds with the pseudoinverse:</p>
+      $$\dot q = J^{+} \begin{bmatrix} \omega_{cmd} \\ v_{cmd} \end{bmatrix}, \qquad v_{cmd} = \dot p_d + K\,(p_d - p), \qquad J^{+} = J^{T}\,(J J^{T})^{-1}$$
+      <p>Here <span class="nowrap">\(K = 4\ \text{s}^{-1}\),</span> and \(\omega_{cmd}\) turns the hand back toward pointing down. \(J^{+}\) gives the smallest joint speeds that produce the requested hand motion. It knows nothing about the ball, so the forearm goes wherever those smallest speeds take it, and here that is straight into the ball.</p>
+
+      <h3>The designed controller: use the spare joint</h3>
+      <p>The hand task fixes six numbers, three for position and three for orientation, but the arm has seven joints. So there is always one way to move the joints that leaves the hand where it is: the elbow can swing around the line from the shoulder to the wrist. Those joint motions form the null space of <span class="nowrap">\(J\).</span> The matrix \(N = I - J^{+}J\) keeps only that part of any joint speed, because <span class="nowrap">\(J N = J - J J^{T}(JJ^{T})^{-1} J = 0\).</span> The designed controller adds a push away from the ball through <span class="nowrap">\(N\):</span></p>
+      $$\dot q = J^{+} \begin{bmatrix} \omega_{cmd} \\ v_{cmd} \end{bmatrix} + \left(I - J^{+} J\right) \dot q_{avoid}$$
+      <p>The first term is exactly the basic controller. The second term cannot move the hand, so the hand follows the same line, and only the elbow and wrist move differently.</p>
+
+      <h3>Measuring the gap to the ball</h3>
+      <p>For the push, the arm is modeled as five capsules: upper arm, elbow, forearm, wrist and hand, each 14 to 15 cm thick. Each pass finds the capsule whose surface is closest to the ball, the gap \(d\) between the two surfaces, the point \(c\) on that capsule's center line closest to the ball, and the unit vector \(n\) from the ball's center toward <span class="nowrap">\(c\).</span> The Jacobian of that point, <span class="nowrap">\(J_c = J_v - [c]\,J_\omega\),</span> uses only the joints before that capsule, since later joints cannot move it. The push is</p>
+      $$\dot q_{avoid} = k\, \frac{\max(0,\ d_{safe} - d)}{d_{safe}}\; J_c^{T}\, n, \qquad d_{safe} = 0.30\ \text{m}, \quad k = 20$$
+      <p>\(J_c^{T} n\) is the joint motion that moves the closest point straight away from the ball. The push is zero when the arm is more than 30 cm away and grows as it gets closer.</p>
+    </div>
+  </section>
+
+  <section class="wrap" id="results" aria-labelledby="results-title">
+    <div class="prose">
+      <h2 id="results-title">Results</h2>
+      <p>Numbers from one run of each controller in Gazebo, logged every pass.</p>
+    </div>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th scope="col">Controller</th><th scope="col">Largest distance<br>from the target</th><th scope="col">Final distance<br>from B</th><th scope="col">Closest approach<br>to the ball</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row"><span class="mark trail basic"></span>Basic</th><td>358.1 mm</td><td>236.0 mm</td><td>touches it</td></tr>
+          <tr><th scope="row"><span class="mark trail designed"></span>Designed</th><td>15.7 mm</td><td>0.0 mm</td><td>87.0 mm</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note prose">The closest approach is measured with the capsule model, so it is the gap between the ball and the capsules around the links, not the link surfaces.</p>
+
+    <figure class="plot">
+      <img src="media/tracking_error.png" width="1200" height="672" alt="Tracking error over time on a log scale. Both controllers stay under one millimeter for the first 3 seconds. The basic controller then jumps above 100 millimeters and stays there. The designed controller stays near or below a few millimeters.">
+      <figcaption><b>Distance between the hand and its target.</b> Both controllers track the line until about 3 seconds. Then the basic controller's forearm reaches the ball and its error jumps by three orders of magnitude, while the designed controller keeps tracking. The log scale shows both runs on one axis.</figcaption>
+    </figure>
+
+    <figure class="plot">
+      <img src="media/clearance.png" width="1200" height="672" alt="Gap between the arm and the ball over time. The designed controller's gap grows from 87 to about 150 millimeters. The basic controller's gap shrinks to zero at about 4 seconds and goes below zero.">
+      <figcaption><b>Gap between the arm and the ball.</b> Both runs start 87 mm away. The designed controller opens the gap to about 150 mm and never comes closer than where it started. The basic controller closes it, and below zero the capsule around its forearm overlaps the ball because the forearm is pressed against it.</figcaption>
+    </figure>
+
+    <figure class="plot">
+      <img src="media/paths_3d.png" width="1200" height="1056" alt="Three-dimensional plot of the hand paths. The designed path lies on the straight dashed line from A to B. The basic path leaves the line partway and wanders up toward the ball.">
+      <figcaption><b>Hand paths in 3D.</b> The designed path lies on the dashed line from A to B. The basic path leaves it when the forearm meets the ball and wanders upward.</figcaption>
+    </figure>
+
+    <figure class="plot">
+      <img src="media/trajectories_xyz.png" width="1200" height="1056" alt="Hand x, y and z positions over time. The designed controller's curves lie on the dashed desired curves. The basic controller's curves leave them after about 3 seconds.">
+      <figcaption><b>Hand position, desired vs actual.</b> The designed controller's x, y and z lie on the desired curves for the whole move.</figcaption>
+    </figure>
+
+    <figure class="plot">
+      <img src="media/joint_angles.png" width="1200" height="1312" alt="Seven panels, one per joint angle over time. For the first 3 seconds, joints 1, 3, 5 and 7 move very differently in the two runs even though both hands are on the line.">
+      <figcaption><b>Joint angles.</b> For the first 3 seconds both hands are on the same line, yet joints 1, 3, 5 and 7 move very differently. That difference is the null-space term: joint motion that changes the arm's shape without moving the hand.</figcaption>
+    </figure>
+  </section>
+
+  <section class="wrap" id="run" aria-labelledby="run-title">
+    <div class="prose">
+      <h2 id="run-title">Run it yourself</h2>
+      <p>On Ubuntu with Gazebo Harmonic and its Python bindings installed (full steps are in the <a href="https://github.com/DiegodelRio/panda-obstacle-avoidance#install">README</a>):</p>
+    </div>
+<pre><code>git clone https://github.com/DiegodelRio/panda-obstacle-avoidance.git
+cd panda-obstacle-avoidance
+
+# Terminal 1: start the simulator (restart it before each run)
+bash run_sim.sh
+
+# Terminal 2: run one controller
+/usr/bin/python3 scripts/run_basic.py
+/usr/bin/python3 scripts/run_avoid.py</code></pre>
+    <div class="prose">
+      <p>The math can be checked without Gazebo with <code>scripts/test_kinematics.py</code> and <code>scripts/test_avoid.py</code>, and <code>scripts/plot_results.py</code> redraws the figures on this page from the logged runs.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>The Panda geometry and meshes come from <a href="https://github.com/frankaemika/franka_description">franka_description</a>, through the copy in <a href="https://github.com/Gepetto/example-robot-data">example-robot-data</a>, under the Apache 2.0 licence.</p>
+</footer>
+
+<script>
+  // Each pair of videos plays together. Motion-sensitive viewers see the final frames until they press play.
+  (function () {
+    var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var pairs = document.querySelectorAll("[data-pair]");
+
+    pairs.forEach(function (pair) {
+      var videos = pair.querySelectorAll("video");
+      var controls = pair.nextElementSibling;
+      var toggle = controls.querySelector("[data-toggle]");
+      var restart = controls.querySelector("[data-restart]");
+
+      function playBoth() {
+        videos.forEach(function (v) { var p = v.play(); if (p) p.catch(function () {}); });
+        toggle.textContent = "Pause";
+      }
+      function pauseBoth() {
+        videos.forEach(function (v) { v.pause(); });
+        toggle.textContent = "Play";
+      }
+      function fromStart() {
+        videos.forEach(function (v) { v.currentTime = 0; });
+        playBoth();
+      }
+
+      restart.addEventListener("click", fromStart);
+      toggle.addEventListener("click", function () { videos[0].paused ? playBoth() : pauseBoth(); });
+      videos.forEach(function (v) {
+        v.addEventListener("click", function () { videos[0].paused ? playBoth() : pauseBoth(); });
+      });
+
+      if (reduceMotion) {
+        toggle.textContent = "Play";
+      } else {
+        // Start the pair together the first time it scrolls into view.
+        var started = false;
+        var observer = new IntersectionObserver(function (entries) {
+          if (!started && entries[0].isIntersecting) { started = true; fromStart(); observer.disconnect(); }
+        }, { threshold: 0.4 });
+        observer.observe(pair);
+      }
+    });
+  })();
+</script>
+</body>
+</html>

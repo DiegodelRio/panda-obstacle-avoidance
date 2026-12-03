@@ -7,13 +7,15 @@ A Franka Emika Panda moves its end-effector in a straight line from point A to p
 
 All kinematics and controllers are written from scratch with NumPy: product-of-exponentials forward kinematics, the space Jacobian, the pseudoinverse and the null-space projector. The arm is simulated in Gazebo Harmonic and controlled from Python through Gazebo's own messaging library, gz-transport. ROS is not used.
 
+**Project page with videos and plots: https://diegodelrio.github.io/panda-obstacle-avoidance/**
+
 MECH 5390/6390 Special Topics: Modern Robotics, Fall 2026, The University of Texas at El Paso.
 
 ## Requirements
 
-- Ubuntu 22.04 (tested)
+- Ubuntu 22.04 or 24.04
 - Gazebo Harmonic, with its Python bindings
-- Python 3 with NumPy
+- Python 3 with NumPy, and matplotlib for the plots
 - git
 
 The project runs on a CPU and does not need a dedicated GPU.
@@ -28,10 +30,10 @@ sudo apt-get install curl lsb-release gnupg
 sudo curl https://packages.osrfoundation.org/gazebo.gpg --output /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] https://packages.osrfoundation.org/gazebo/ubuntu-stable $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/gazebo-stable.list > /dev/null
 sudo apt-get update
-sudo apt-get install gz-harmonic python3-gz-transport13 python3-numpy git
+sudo apt-get install gz-harmonic python3-gz-transport13 python3-numpy python3-matplotlib git
 ```
 
-If ROS 2 Humble is installed on the same computer, run `apt-get install -s gz-harmonic` first and check that it does not remove any `ros-humble-*` packages.
+If ROS 2 is installed on the same computer, run `apt-get install -s gz-harmonic` first and check that it does not remove any `ros-*` packages.
 
 ### 2. Check the install
 
@@ -82,7 +84,21 @@ The arm rises from straight up and stops with its end-effector at the green dot 
 /usr/bin/python3 scripts/run_avoid.py     # designed controller
 ```
 
-Each run prints its largest tracking error and saves its data to the `results` folder.
+Each run moves the camera to a preset view and draws the paths in Gazebo:
+
+- gray dots: the desired straight line from A to B
+- yellow ball: where the end-effector should be at that moment
+- orange (basic) or blue (designed) trail: where the end-effector actually went
+
+At the end, each run prints its largest tracking error and saves its data to the `results` folder.
+
+Options for both scripts:
+
+| Option | Effect |
+| --- | --- |
+| `--view iso`, `front`, `top`, `side` or `none` | Camera view set before the run (default `iso`; `none` leaves the camera alone) |
+| `--no-markers` | Don't draw the paths in Gazebo |
+| `--wait` | Set the camera and draw the desired line, then wait for Enter before moving. Use this to start a screen recording first. |
 
 Optional connection check, which swings joint 1 and prints PASS or FAIL:
 
@@ -92,12 +108,24 @@ Optional connection check, which swings joint 1 and prints PASS or FAIL:
 
 Use `/usr/bin/python3` for every script. The Gazebo Python packages are installed for the system Python, so a virtual environment or conda will not find them.
 
+## Plots
+
+After both controllers have run, draw the figures from `results/basic_run.csv` and `results/avoid_run.csv`:
+
+```bash
+/usr/bin/python3 scripts/plot_results.py
+```
+
+The figures are saved in `docs/media/`, where the project page uses them. The script also prints the numbers for the results table.
+
 ## Results
 
 | Controller | Largest tracking error | Final position error | Closest approach to the ball |
 | --- | --- | --- | --- |
-| Basic | 349.9 mm | 268.4 mm | Forearm blocked by the ball |
-| Designed | 2.0 mm | 0.0 mm | 87.0 mm (capsule model) |
+| Basic | 358.1 mm | 236.0 mm | Forearm pressed against the ball |
+| Designed | 15.7 mm | 0.0 mm | 87.0 mm |
+
+The closest approach is measured with the capsule model the designed controller uses, so it is the gap between the ball and the capsules around the links. The videos and plots are on the [project page](https://diegodelrio.github.io/panda-obstacle-avoidance/).
 
 ## How it works
 
@@ -111,6 +139,10 @@ The space Jacobian's column *i* is screw axis *i* moved by joints 1 to *i* − 1
 
 $$J_{s,i} = \mathrm{Ad}_{e^{[S_1]q_1} \cdots e^{[S_{i-1}]q_{i-1}}} \, S_i$$
 
+The controllers use the Jacobian of the end-effector point `p`, whose linear rows are shifted from the base origin to the end-effector:
+
+$$J = \begin{bmatrix} J_\omega \\ J_v - [p] J_\omega \end{bmatrix}$$
+
 ### Basic controller (`scripts/run_basic.py`)
 
 The desired path is a straight line with a quintic time scaling, so the hand starts and stops at rest:
@@ -119,7 +151,7 @@ $$p_d(t) = A + s(t)(B - A), \qquad s(\tau) = 10\tau^3 - 15\tau^4 + 6\tau^5, \qua
 
 The joint speeds come from the pseudoinverse, with feedback on the position and orientation errors:
 
-$$\dot q = J^{+} \begin{bmatrix} \omega_{cmd} \\ v_{cmd} \end{bmatrix}, \qquad J^{+} = J^T (J J^T)^{-1}$$
+$$\dot q = J^{+} \begin{bmatrix} \omega_{cmd} \\ v_{cmd} \end{bmatrix}, \qquad v_{cmd} = \dot p_d + K (p_d - p), \qquad J^{+} = J^T (J J^T)^{-1}$$
 
 ### Designed controller (`scripts/avoidance.py`, `scripts/run_avoid.py`)
 
@@ -129,7 +161,15 @@ $$\dot q = J^{+} \begin{bmatrix} \omega_{cmd} \\ v_{cmd} \end{bmatrix} + (I - J^
 
 $$\dot q_{avoid} = k \, \frac{\max(0,\ d_{safe} - d)}{d_{safe}} \, J_c^T n$$
 
-Here `d` is the gap between the arm and the ball, `c` is the arm's closest point, `n` points from the ball toward `c`, and `J_c` is the Jacobian of `c`. The arm is modeled as 5 capsules to find `d`.
+Here `d` is the gap between the arm and the ball, `c` is the point of the closest capsule's center line that is nearest the ball, `n` points from the ball toward `c`, and `J_c` is the Jacobian of `c`. The arm is modeled as 5 capsules to find `d`.
+
+### Timing
+
+The control loop runs about 100 times a second. Each pass reads the joint angles and Gazebo's simulation time, computes the joint speeds, and moves the joint targets forward by the joint speeds times the simulated time since the last pass. Because time comes from Gazebo's clock, the path slows down with the simulation if the computer is busy, so the arm never has to catch up.
+
+### Drawing in Gazebo (`scripts/path_markers.py`)
+
+The camera and the path markers are set through Gazebo's GUI services. Those requests run in a separate Python process: gz-transport's Python `request()` holds Python's global lock while it waits, which would freeze the control loop.
 
 ## Project layout
 
@@ -138,14 +178,18 @@ run_sim.sh                 Starts Gazebo with the Panda world
 worlds/panda_world.sdf     Ground, light, Panda, the ball, and points A and B
 models/panda/              Panda model: SDF, meshes, licence and notice
 scripts/
-  gz_panda.py              Reads joint angles from Gazebo and sends joint targets
+  gz_panda.py              Reads joint angles and sim time from Gazebo, sends joint targets
   kinematics.py            Forward kinematics and space Jacobian
   test_kinematics.py       Checks kinematics.py without Gazebo
   run_basic.py             Trajectory and basic controller
   avoidance.py             Arm-to-ball distance and the avoidance push
   run_avoid.py             Designed controller
   test_avoid.py            Checks avoidance.py and run_avoid.py without Gazebo
+  path_markers.py          Camera views and path drawing in Gazebo
+  plot_results.py          Figures from the logged runs
   check_motion.py          Connection check between Python and Gazebo
+results/                   Logged runs (CSV), one row per control pass
+docs/                      Project page (GitHub Pages), videos and figures
 ```
 
 ## Credits
