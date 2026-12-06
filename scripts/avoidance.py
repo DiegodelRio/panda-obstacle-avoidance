@@ -2,6 +2,15 @@
 avoidance.py - Distance from the arm to the ball, and the push that moves the
 arm away from it.
 
+Role in the project: the extra input of the designed controller. On every pass,
+run_avoid.py calls arm_clearance() to find the part of the arm closest to the
+ball, point_jacobian() to relate joint speeds to that point's motion, and
+avoidance_velocity() to get joint speeds that move it away.
+    Used by: run_avoid.py, plus arm_meshes.py and plot_results.py (which reuse
+             link_transforms() and arm_clearance()) and test_avoid.py.
+    Uses:    kinematics.py and NumPy only, so test_avoid.py can check it
+             without the simulator.
+
 The arm is modeled as 5 capsules. A capsule is a line segment with a radius,
 so its surface is every point within that radius of the segment. Each capsule's
 end points are fixed to one link, so they move with the product of
@@ -51,17 +60,20 @@ def link_transforms(q):
 
 
 def point_now(p_zero, T):
-    """Return where a point fixed to a link is now.
+    """Return where a point fixed to a link is now, as a 3-vector [m].
 
-    p_zero is the point's position at zero pose, and T is that link's partial
-    product from link_transforms().
+    p_zero is the point's position at zero pose [m], and T is that link's 4x4
+    partial product from link_transforms().
     """
     p_h = np.append(p_zero, 1.0)  # homogeneous coordinates (x, y, z, 1)
     return (T @ p_h)[:3]
 
 
 def closest_point_on_segment(a, b, o):
-    """Return the point on the segment from a to b that is closest to point o."""
+    """Return the point on the segment from a to b that is closest to point o.
+
+    a, b, o and the result are 3-vectors in the same frame.
+    """
     d = b - a
     # Projection of o onto the line through a and b, as a fraction of a -> b.
     t = np.dot(o - a, d) / np.dot(d, d)
@@ -72,6 +84,8 @@ def closest_point_on_segment(a, b, o):
 
 def arm_clearance(q):
     """Return (clearance, c, n, k) for the capsule closest to the ball.
+
+    q:         seven joint angles [rad].
 
     clearance: gap between the arm surface and the ball surface [m]. Negative
                means they overlap.
@@ -103,6 +117,8 @@ def arm_clearance(q):
 def point_jacobian(J_s, c, k):
     """Return the 3x7 Jacobian of point c, fixed to a link moved by joints 1 to k.
 
+    J_s is the 6x7 space Jacobian at the current q, and c is in the base frame
+    [m]. The result J_c gives c's velocity: c_dot = J_c @ qdot [m/s].
     Same idea as the hand Jacobian in run_basic.py: c_dot = v_s - [c] w.
     """
     J_c = np.zeros((3, 7))
@@ -114,7 +130,9 @@ def point_jacobian(J_s, c, k):
 
 
 def avoidance_velocity(clearance, J_c, n):
-    """Return the 7 joint speeds that push point c away from the ball.
+    """Return the 7 joint speeds [rad/s] that push point c away from the ball.
+
+    clearance, J_c and n come from arm_clearance() and point_jacobian().
 
         qdot_avoid = K_AVOID * max(0, D_SAFE - clearance) / D_SAFE * J_c^T n
 

@@ -1,12 +1,16 @@
 """
 kinematics.py - Forward kinematics and Jacobian of the Panda.
 
+Role in the project: the math core. On every pass of the control loop, the
+controllers call fk() to find where the end-effector is and space_jacobian()
+to relate joint speeds to end-effector motion.
+    Used by: run_basic.py, run_avoid.py, avoidance.py, arm_meshes.py and the tests.
+    Uses:    NumPy only. There is no Gazebo code here, so test_kinematics.py can
+             check it without the simulator.
+
 Uses the product of exponentials (PoE) with screw axes in the base frame:
 
     T(q) = e^[S1]q1 * e^[S2]q2 * ... * e^[S7]q7 * M
-
-This file uses only NumPy and has no Gazebo code, so test_kinematics.py can check
-it without the simulator running.
 """
 
 import numpy as np
@@ -47,7 +51,11 @@ def skew(w):
 
 
 def exp_screw(S, theta):
-    """Return the 4x4 matrix e^[S]theta: the motion of turning one joint by theta."""
+    """Return the 4x4 matrix e^[S]theta: the motion of turning one joint by theta.
+
+    S:     screw axis (wx, wy, wz, vx, vy, vz) of a revolute joint, with |w| = 1.
+    theta: joint angle [rad].
+    """
     w = S[:3]
     v = S[3:]
     W = skew(w)
@@ -67,7 +75,11 @@ def exp_screw(S, theta):
 
 
 def fk(q):
-    """Return the 4x4 end-effector pose T(q) for seven joint angles q."""
+    """Return the end-effector pose T(q) for seven joint angles q [rad].
+
+    T is 4x4: T[:3, :3] is the hand's orientation R and T[:3, 3] its position p
+    [m], both in the base frame.
+    """
     # Apply the joints in order from the base (joint 1) to the hand (joint 7),
     # then the hand's zero-pose M.
     T = np.eye(4)
@@ -91,10 +103,10 @@ def adjoint(T):
 
 
 def space_jacobian(q):
-    """Return the 6x7 space Jacobian at q.
+    """Return the 6x7 space Jacobian J_s at joint angles q [rad].
 
-    Row order is (w, v), matching SCREW_AXES. Column i is screw axis i moved to
-    the current pose by joints 1 to i-1.
+    The spatial twist is J_s @ qdot. Row order is (w, v), matching SCREW_AXES.
+    Column i is screw axis i moved to the current pose by joints 1 to i-1.
     """
     J = np.zeros((6, 7))
     T = np.eye(4)  # motion of joints 1 to i-1; for joint 1 nothing has moved yet

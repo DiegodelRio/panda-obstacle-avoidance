@@ -2,11 +2,18 @@
 """
 run_basic.py - Moves the end-effector from A to B with the basic controller.
 
-Each pass of the loop does this:
-    1. Read the joint angles from Gazebo.
-    2. Work out where the end-effector should be right now.
-    3. Turn that into joint speeds with the basic controller.
-    4. Add those speeds to the joint targets and send the targets to Gazebo.
+Role in the project: the desired path, the basic controller and the control
+loop. run_avoid.py reuses the path, the constants and the loop structure, and
+only swaps the controller.
+    Uses:     kinematics.py (fk, space_jacobian), gz_panda.py (Gazebo
+              connection), path_markers.py (optional drawing in Gazebo).
+    Produces: results/basic_run.csv, one row per pass.
+
+Each pass of the control loop, about 100 times a second:
+    1. Read the joint angles q and Gazebo's clock    GzPanda.read_with_time()
+    2. Where the hand should be now: p_d and v_d     desired_motion(t)
+    3. Joint speeds that move the hand that way      basic_controller()
+    4. q_target += qdot * dt, sent to Gazebo         GzPanda.send()
 
 Restart the simulator before each run so the arm begins at point A:
 
@@ -72,7 +79,11 @@ TRAIL_COLOR = BASIC_TRAIL_COLOR
 
 
 def desired_motion(t):
-    """Return the desired end-effector position and velocity at time t."""
+    """Return the desired end-effector position p_d [m] and velocity v_d [m/s].
+
+    t is the time since the move started [s]. Both results are 3-vectors in
+    the base frame. After MOVE_TIME the hand should stay at B.
+    """
     # tau goes from 0 at the start to 1 at the end of the move, then stays at 1.
     tau = min(t / MOVE_TIME, 1.0)
 
@@ -89,9 +100,9 @@ def desired_motion(t):
 
 
 def orientation_error(R, R_desired):
-    """Return the small rotation vector that turns R toward R_desired.
+    """Return the small rotation vector [rad] that turns R toward R_desired.
 
-    Each column of R is one of the hand's axes. Crossing it with its desired
+    R and R_desired are 3x3 rotation matrices in the base frame. Each column of R is one of the hand's axes. Crossing it with its desired
     direction gives a vector along the rotation that lines the two up, so half
     the sum over the three axes is the rotation still needed.
     """
@@ -102,7 +113,11 @@ def orientation_error(R, R_desired):
 
 
 def basic_controller(q, p_desired, v_desired):
-    """Return seven joint speeds [rad/s] that track the desired motion."""
+    """Return seven joint speeds [rad/s] that track the desired motion.
+
+    q: seven joint angles [rad]. p_desired [m] and v_desired [m/s] come from
+    desired_motion(). The hand is kept pointing down (HAND_DOWN).
+    """
     # Where the hand is now.
     T = fk(q)
     R = T[:3, :3]
@@ -128,7 +143,10 @@ def basic_controller(q, p_desired, v_desired):
 
 
 def save_log(rows):
-    """Write one line per loop pass to RESULTS_FILE."""
+    """Write one line per loop pass to RESULTS_FILE.
+
+    Columns: t [s], desired x, y, z [m], actual x, y, z [m], q1 to q7 [rad].
+    """
     RESULTS_FILE.parent.mkdir(exist_ok=True)
     with RESULTS_FILE.open("w", newline="") as file:
         writer = csv.writer(file)
@@ -140,6 +158,7 @@ def save_log(rows):
 
 
 def main(argv=None):
+    """Connect to Gazebo, run the move from A to B, save the log and print the errors."""
     args = parse_run_args(argv, DESCRIPTION)
 
     # Imported here, not at the top, so the tests can import this file on a

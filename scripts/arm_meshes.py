@@ -5,6 +5,9 @@ Gazebo detects contact with these same meshes (models/panda/meshes/collision),
 so the gap measured here is the real gap between the arm and the ball. The
 controller itself uses the simpler capsule model in avoidance.py.
 
+Role in the project: measuring the results. Used by plot_results.py and
+animate_results.py, after the runs; the controllers do not use it.
+
 Each mesh is fixed to one link. At zero pose the link's frame is M_link, read
 from the joint chain in model.sdf. At joint angles q the link has moved with the
 joints before it, the same product of exponentials as fk():

@@ -9,6 +9,9 @@ Data flow:
     Gazebo -> JointStatePublisher plugin -> joint_state topic -> read()
     send() -> /panda/jointN/cmd_pos topics -> JointPositionController plugins
 
+Used by: run_basic.py, run_avoid.py and check_motion.py. Nothing else talks to
+Gazebo's joints.
+
 ROS is not involved. Everything goes through gz-transport, Gazebo's own
 messaging library. Run scripts that import this file with /usr/bin/python3,
 because the gz Python packages are installed for the system Python.
@@ -59,7 +62,11 @@ class GzPanda:
             raise RuntimeError(f"Could not subscribe to {STATE_TOPIC}")
 
     def _on_state(self, msg):
-        """Store the latest joint angles and speeds from Gazebo."""
+        """Store the latest joint angles and speeds from Gazebo.
+
+        msg is a gz.msgs.Model with one entry per joint, stamped with Gazebo's
+        simulation time.
+        """
         # Gazebo does not promise an order, so index the joints by name.
         positions = {}
         velocities = {}

@@ -2,6 +2,10 @@
 path_markers.py - Draws the desired and actual end-effector paths inside Gazebo,
 and moves the Gazebo camera to a preset view for recording videos.
 
+Role in the project: display only. run_basic.py and run_avoid.py create a
+PathMarkers object and hand it each pass's positions; nothing the controllers
+compute depends on it, and --no-markers turns it off.
+
 What is drawn (all as small spheres, so they show up clearly in a video):
     dark gray dots   the desired straight line from A to B
     yellow ball      where the hand should be right now, p_d(t)

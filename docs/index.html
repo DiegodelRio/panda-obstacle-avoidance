@@ -121,7 +121,8 @@
   .katex { font-size: 1.08em; }
 
   /* Results */
-  .table-scroll { overflow-x: auto; margin: 1.25rem 0 0.5rem; }
+  /* position: relative keeps KaTeX's hidden copy of each equation inside the scroll area. */
+  .table-scroll { overflow-x: auto; margin: 1.25rem 0 0.5rem; position: relative; }
   table { border-collapse: collapse; font-family: var(--sans); font-size: 0.98rem; font-variant-numeric: tabular-nums; min-width: 34rem; }
   th, td { text-align: right; padding: 0.6rem 0 0.6rem 1.75rem; border-bottom: 1px solid var(--rule); }
   th:first-child, td:first-child { text-align: left; padding-left: 0; }
@@ -142,6 +143,46 @@
   footer { margin-top: 2rem; padding-block: 1rem 3rem; font-family: var(--sans); font-size: 0.9rem; color: var(--ink-2); line-height: 1.6; }
   footer p { max-width: 42rem; }
 
+  /* Page contents */
+  .toc { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; font-family: var(--sans); font-size: 0.95rem; margin-top: 1.25rem; }
+  .toc a { font-weight: 600; }
+
+  /* Tables of text (timeline, files, control pass): left-aligned, top-aligned */
+  .text-table { width: 100%; max-width: 64rem; min-width: 40rem; }
+  .text-table th, .text-table td { text-align: left; vertical-align: top; padding: 0.6rem 0 0.6rem 1.25rem; line-height: 1.45; }
+  .text-table th:first-child, .text-table td:first-child { padding-left: 0; }
+  .text-table td { font-size: 0.95rem; }
+  .text-table tbody th { white-space: nowrap; }
+  .text-table code { background: var(--wash); border-radius: 4px; padding: 0.05em 0.3em; font-size: 0.85em; }
+  .text-table tr.group th { padding-top: 1.4rem; font-size: 0.85rem; color: var(--ink-2); font-weight: 600; border-bottom: 1px solid var(--ink-2); }
+  .text-table .file { white-space: nowrap; }
+
+  /* Architecture diagram: scrolls sideways on narrow screens instead of shrinking the text */
+  .arch { margin: 1.5rem 0 0; }
+  .arch-scroll { overflow-x: auto; }
+  .arch-svg { width: 100%; max-width: 64rem; min-width: 46rem; height: auto; }
+  .arch-svg .bx { fill: var(--bg); stroke: #aeb4b9; stroke-width: 1.2; }
+  .arch-svg .bx.main { fill: var(--wash); }
+  .arch-svg .t { font: 600 14px var(--sans); fill: var(--ink); }
+  .arch-svg .f { font: 600 13px var(--mono); fill: var(--ink); }
+  .arch-svg .m { font: 12px var(--mono); fill: var(--ink); }
+  .arch-svg .s { font: 12.5px var(--sans); fill: var(--ink-2); }
+  .arch-svg .lab { font: 12px var(--sans); fill: var(--ink-2); }
+  .arch-svg .ln { stroke: var(--ink-2); stroke-width: 1.4; fill: none; }
+  .arch-svg .ln.dash { stroke-dasharray: 5 4; }
+  .arch figcaption { margin-top: 0.75rem; max-width: 42rem; font-size: 1rem; line-height: 1.6; color: var(--ink-2); }
+
+  /* Code excerpts and terminal output */
+  pre.code { max-width: 54rem; font-size: 0.84rem; }
+  pre.code .c { color: #5f6a73; }
+  pre.term { max-width: 54rem; }
+  .incode { font-family: var(--sans); font-size: 0.95rem; color: var(--ink-2); }
+  ul.decisions { padding-left: 1.2rem; }
+  ul.decisions li { margin-bottom: 0.7rem; }
+  .still { margin: 1.75rem 0 0; max-width: 64rem; }
+  .still img { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 4px; }
+  .still figcaption { margin-top: 0.5rem; max-width: 42rem; font-size: 1rem; line-height: 1.6; color: var(--ink-2); }
+
   @media (max-width: 44rem) {
     .wrap { padding-inline: 1rem; }
     header { padding-block-start: 2.25rem; }
@@ -159,7 +200,16 @@
     <p class="lede">A 7-joint Franka Panda arm moves its hand along a straight line from A to B. A fixed ball sits where its forearm wants to go. The basic controller follows the line and drives the forearm into the ball. The designed controller follows the same line and uses the arm's spare joint motion to swing the elbow around the ball.</p>
     <p class="byline">Diego del Rio<br>MECH 5390/6390 Special Topics: Modern Robotics, The University of Texas at El Paso, Fall 2026<br>
       <a href="https://github.com/DiegodelRio/panda-obstacle-avoidance">Code and instructions on GitHub</a></p>
+    <p>This page shows both runs, then explains how the code is organized, what happens in one pass of the control loop, and the math each function implements.</p>
   </div>
+  <nav class="toc" aria-label="On this page">
+    <a href="#videos">Videos</a>
+    <a href="#timeline">What happens during a run</a>
+    <a href="#architecture">Code architecture</a>
+    <a href="#how">The math</a>
+    <a href="#results">Results</a>
+    <a href="#run">Run it yourself</a>
+  </nav>
 </header>
 
 <main>
@@ -192,7 +242,7 @@
 
     <div class="prose">
       <h3>Replay with the gap to the ball</h3>
-      <p>The logged runs, redrawn from their joint angles. Each frame places the arm's collision meshes, the shapes Gazebo uses to detect contact, at the angles logged at that moment, and measures the gap between them and the ball. COLLISION means the gap is zero: the arm is touching the ball.</p>
+      <p>The logged runs, redrawn from their joint angles by <code>scripts/animate_results.py</code>. Each frame places the arm's collision meshes, the shapes Gazebo uses to detect contact, at the angles logged at that moment, and measures the gap between them and the ball. COLLISION means the gap is zero: the arm is touching the ball.</p>
     </div>
     <div class="replay" data-pair>
       <video src="media/comparison.mp4" poster="media/comparison_still.png" muted loop playsinline preload="metadata" aria-label="Replay of both runs side by side with the time, the gap to the ball, and whether the arm is clear or touching the ball"></video>
@@ -219,10 +269,277 @@
     </div>
   </section>
 
+  <section class="wrap" id="timeline" aria-labelledby="timeline-title">
+    <div class="prose">
+      <h2 id="timeline-title">What happens during a run</h2>
+      <p>Each run lasts 9 seconds of simulated time: 8 s to move from A to B, then 1 s holding at B. These are the two logged runs, moment by moment. The gaps are measured between the ball and the arm's collision meshes.</p>
+    </div>
+    <div class="table-scroll">
+      <table class="text-table">
+        <thead>
+          <tr><th scope="col">Time</th><th scope="col">Basic controller</th><th scope="col">Designed controller</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">0 s</th><td colspan="2">Both arms start in the same pose: hand at A, pointing down, with the forearm 68 mm from the ball.</td></tr>
+          <tr><th scope="row">0 to 3 s</th><td>The hand follows the line to within 0.4 mm, but the forearm drifts toward the ball. The gap shrinks from 68 mm to 4 mm.</td><td>The hand follows the line to within 1.3 mm. The arm starts within 30 cm of the ball, so the push is on from the first pass: the elbow swings away and the gap grows to 117 mm at 1.9 s.</td></tr>
+          <tr><th scope="row">3.1 s</th><td>The forearm touches the ball, and the hand starts to leave the line.</td><td>The gap is 96 mm.</td></tr>
+          <tr><th scope="row">3.1 to 7.5 s</th><td>The forearm stays pressed against the ball. The joints can no longer follow their targets, and the hand is thrown off the line: 347 mm from its target at 5.5 s.</td><td>The smallest gap in this part is 73 mm, at 4.5 s. The hand stays within 2.2 mm of its target for the whole run.</td></tr>
+          <tr><th scope="row">8 s</th><td>The move should end at B. The arm touches the ball again briefly, and the hand is 280 mm from B.</td><td>The hand reaches B.</td></tr>
+          <tr><th scope="row">9 s</th><td>The run ends with the hand 269 mm from B.</td><td>The run ends with the hand on B and the arm 112 mm from the ball.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <figure class="still">
+      <img src="media/comparison_still.png" width="1280" height="720" alt="Replay frame at 4.0 seconds. Left, the basic run: the forearm touches the ball, drawn in red, and the title reads COLLISION. Right, the designed run: the elbow is turned away from the ball and the title reads CLEAR with a clearance of 76.5 millimeters.">
+      <figcaption>The replay at 4.0 s, drawn from the logged joint angles. The basic arm (left) is pressed against the ball; the designed arm (right) is 76.5 mm away with its hand on the line.</figcaption>
+    </figure>
+
+    <div class="prose">
+      <h3>What the terminal prints</h3>
+      <p>Each run prints its results when it ends and saves one row per pass to a CSV file. These are the two runs above.</p>
+    </div>
+<pre class="term"><code>$ /usr/bin/python3 scripts/run_basic.py
+Waiting for joint states from Gazebo...
+Largest tracking error: 346.6 mm
+Final position error: 269.4 mm
+Data saved to /home/diego-tower/panda-obstacle-avoidance/results/basic_run.csv</code></pre>
+<pre class="term"><code>$ /usr/bin/python3 scripts/run_avoid.py
+Waiting for joint states from Gazebo...
+Largest tracking error: 2.2 mm
+Final position error: 0.0 mm
+Closest approach to the ball (capsule model): 87.0 mm
+Data saved to /home/diego-tower/panda-obstacle-avoidance/results/avoid_run.csv</code></pre>
+  </section>
+
+  <section class="wrap" id="architecture" aria-labelledby="arch-title">
+    <div class="prose">
+      <h2 id="arch-title">Code architecture</h2>
+      <p>Gazebo simulates the arm and the ball. A separate Python program runs the control loop: it reads the joint angles, computes joint speeds with NumPy, and sends joint targets back. After the runs, other Python scripts turn the logged data into the figures and the replay on this page. The math is in files that never import Gazebo, so it can be tested without the simulator.</p>
+    </div>
+
+    <figure class="arch">
+      <div class="arch-scroll">
+        <svg class="arch-svg" viewBox="0 0 970 440" role="img" aria-labelledby="arch-svg-title arch-svg-desc">
+          <title id="arch-svg-title">How the files connect</title>
+          <desc id="arch-svg-desc">Gazebo sends joint angles and simulated time to gz_panda.py, which passes them to the control loop in run_basic.py or run_avoid.py. The loop calls kinematics.py and, for the designed controller, avoidance.py, then sends joint targets back through gz_panda.py to Gazebo. The loop also sends hand positions to path_markers.py, which draws in Gazebo's window, and logs one row per pass to the results CSV files. plot_results.py, animate_results.py and arm_meshes.py turn those files into the figures and the replay in docs/media.</desc>
+          <defs>
+            <marker id="arch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="#545b62"/>
+            </marker>
+          </defs>
+
+          <!-- Gazebo -->
+          <rect class="bx" x="20" y="20" width="200" height="180" rx="6"/>
+          <text class="t" x="36" y="46">Gazebo Harmonic</text>
+          <text class="s" x="36" y="66">started by run_sim.sh</text>
+          <text class="f" x="36" y="98">panda_world.sdf</text>
+          <text class="s" x="36" y="116">ball, points A and B</text>
+          <text class="f" x="36" y="146">model.sdf</text>
+          <text class="s" x="36" y="164">Panda, joint controllers,</text>
+          <text class="s" x="36" y="181">joint-state publisher</text>
+
+          <!-- Connection -->
+          <rect class="bx" x="300" y="55" width="150" height="100" rx="6"/>
+          <text class="f" x="314" y="80">gz_panda.py</text>
+          <text class="m" x="314" y="104">read_with_time()</text>
+          <text class="m" x="314" y="122">send()</text>
+          <text class="s" x="314" y="143">moves data only</text>
+
+          <!-- Control loop -->
+          <rect class="bx main" x="530" y="20" width="210" height="180" rx="6"/>
+          <text class="f" x="546" y="46">run_basic.py</text>
+          <text class="f" x="546" y="64">run_avoid.py</text>
+          <text class="s" x="546" y="88">control loop, 100 Hz</text>
+          <text class="m" x="546" y="112">desired_motion(t)</text>
+          <text class="m" x="546" y="131">basic_controller()</text>
+          <text class="m" x="546" y="150">designed_controller()</text>
+          <text class="m" x="546" y="176">q_target += qdot*dt</text>
+
+          <!-- Math -->
+          <rect class="bx" x="780" y="20" width="170" height="74" rx="6"/>
+          <text class="f" x="794" y="44">kinematics.py</text>
+          <text class="m" x="794" y="64">fk()</text>
+          <text class="m" x="794" y="82">space_jacobian()</text>
+          <rect class="bx" x="780" y="104" width="170" height="96" rx="6"/>
+          <text class="f" x="794" y="127">avoidance.py</text>
+          <text class="m" x="794" y="147">arm_clearance()</text>
+          <text class="m" x="794" y="166">point_jacobian()</text>
+          <text class="m" x="794" y="185">avoidance_velocity()</text>
+
+          <!-- Data between Gazebo, gz_panda.py and the loop -->
+          <line class="ln" x1="220" y1="88" x2="298" y2="88" marker-end="url(#arch-arrow)"/>
+          <text class="lab" x="260" y="80" text-anchor="middle">q, sim time</text>
+          <line class="ln" x1="300" y1="124" x2="222" y2="124" marker-end="url(#arch-arrow)"/>
+          <text class="lab" x="260" y="141" text-anchor="middle">q_target</text>
+          <line class="ln" x1="450" y1="88" x2="528" y2="88" marker-end="url(#arch-arrow)"/>
+          <text class="lab" x="490" y="80" text-anchor="middle">q, sim time</text>
+          <line class="ln" x1="530" y1="124" x2="452" y2="124" marker-end="url(#arch-arrow)"/>
+          <text class="lab" x="490" y="141" text-anchor="middle">q_target</text>
+          <line class="ln" x1="740" y1="57" x2="778" y2="57" marker-end="url(#arch-arrow)"/>
+          <line class="ln" x1="740" y1="152" x2="778" y2="152" marker-end="url(#arch-arrow)"/>
+
+          <!-- Logged data and what is made from it -->
+          <line class="ln" x1="635" y1="200" x2="635" y2="248" marker-end="url(#arch-arrow)"/>
+          <text class="lab" x="645" y="229">one row per pass</text>
+          <rect class="bx" x="530" y="250" width="210" height="70" rx="6"/>
+          <text class="m" x="546" y="279">results/basic_run.csv</text>
+          <text class="m" x="546" y="300">results/avoid_run.csv</text>
+          <line class="ln" x1="740" y1="285" x2="778" y2="285" marker-end="url(#arch-arrow)"/>
+          <rect class="bx" x="780" y="250" width="170" height="96" rx="6"/>
+          <text class="m" x="794" y="274">plot_results.py</text>
+          <text class="m" x="794" y="293">animate_results.py</text>
+          <text class="m" x="794" y="312">arm_meshes.py</text>
+          <text class="s" x="794" y="334">no Gazebo needed</text>
+          <line class="ln" x1="865" y1="346" x2="865" y2="374" marker-end="url(#arch-arrow)"/>
+          <rect class="bx" x="780" y="376" width="170" height="56" rx="6"/>
+          <text class="f" x="794" y="399">docs/media/</text>
+          <text class="s" x="794" y="419">figures and replay</text>
+
+          <!-- Display only -->
+          <path class="ln dash" d="M530 178 H375 V248" marker-end="url(#arch-arrow)"/>
+          <text class="lab" x="452" y="194" text-anchor="middle">hand positions</text>
+          <rect class="bx" x="300" y="250" width="150" height="90" rx="6"/>
+          <text class="f" x="314" y="274">path_markers.py</text>
+          <text class="s" x="314" y="294">own process:</text>
+          <text class="s" x="314" y="312">draws the paths,</text>
+          <text class="s" x="314" y="330">sets the camera</text>
+          <path class="ln dash" d="M300 295 H120 V202" marker-end="url(#arch-arrow)"/>
+          <text class="lab" x="210" y="287" text-anchor="middle">markers, camera</text>
+        </svg>
+      </div>
+      <figcaption>How the files connect. Solid arrows carry the data the controllers depend on. Dashed arrows are display only: <code>path_markers.py</code> runs in its own process, and the controllers work the same without it. <code>avoidance.py</code> is used only by the designed controller.</figcaption>
+    </figure>
+
+    <div class="prose"><h3>The files</h3></div>
+    <div class="table-scroll">
+      <table class="text-table">
+        <thead>
+          <tr><th scope="col">File</th><th scope="col">What it does</th><th scope="col">Main functions</th></tr>
+        </thead>
+        <tbody>
+          <tr class="group"><th colspan="3" scope="colgroup">Simulation</th></tr>
+          <tr><td class="file"><code>run_sim.sh</code></td><td>Starts Gazebo with the world, after telling it where the Panda model is. Works whether or not ROS 2 is sourced.</td><td></td></tr>
+          <tr><td class="file"><code>worlds/panda_world.sdf</code></td><td>The world: physics at 1 kHz, ground, light, the Panda, the ball, and the dots at A and B.</td><td></td></tr>
+          <tr><td class="file"><code>models/panda/model.sdf</code></td><td>The Panda's links, joints and meshes, plus the Gazebo plugins that publish the joint states and drive each joint to a position target.</td><td></td></tr>
+          <tr class="group"><th colspan="3" scope="colgroup">Connection to Gazebo</th></tr>
+          <tr><td class="file"><code>scripts/gz_panda.py</code></td><td>The only file that talks to the arm in Gazebo. Reads the joint angles and the simulated time, and sends joint targets.</td><td><code>GzPanda.read_with_time()</code><br><code>GzPanda.send()</code></td></tr>
+          <tr class="group"><th colspan="3" scope="colgroup">Math</th></tr>
+          <tr><td class="file"><code>scripts/kinematics.py</code></td><td>Product-of-exponentials forward kinematics and the space Jacobian.</td><td><code>exp_screw()</code><br><code>fk()</code><br><code>space_jacobian()</code></td></tr>
+          <tr><td class="file"><code>scripts/avoidance.py</code></td><td>The arm as five capsules: the gap to the ball, the closest point, that point's Jacobian, and the push away from the ball.</td><td><code>arm_clearance()</code><br><code>point_jacobian()</code><br><code>avoidance_velocity()</code></td></tr>
+          <tr class="group"><th colspan="3" scope="colgroup">Controllers</th></tr>
+          <tr><td class="file"><code>scripts/run_basic.py</code></td><td>The A-to-B path, the basic controller and the control loop. Saves <code>results/basic_run.csv</code>.</td><td><code>desired_motion()</code><br><code>basic_controller()</code><br><code>main()</code></td></tr>
+          <tr><td class="file"><code>scripts/run_avoid.py</code></td><td>The designed controller, in the same loop. Saves <code>results/avoid_run.csv</code>.</td><td><code>designed_controller()</code><br><code>main()</code></td></tr>
+          <tr class="group"><th colspan="3" scope="colgroup">Display in Gazebo (optional)</th></tr>
+          <tr><td class="file"><code>scripts/path_markers.py</code></td><td>Sets the camera and draws the desired path, the target and the trail in Gazebo's window, from a separate process.</td><td><code>PathMarkers</code></td></tr>
+          <tr class="group"><th colspan="3" scope="colgroup">Results, made after the runs</th></tr>
+          <tr><td class="file"><code>scripts/plot_results.py</code></td><td>The five figures on this page, from the two CSV files.</td><td><code>load_run()</code><br><code>plot_*()</code></td></tr>
+          <tr><td class="file"><code>scripts/arm_meshes.py</code></td><td>Places the arm's collision meshes at any joint angles and measures their gap to the ball.</td><td><code>arm_triangles()</code><br><code>mesh_clearance()</code></td></tr>
+          <tr><td class="file"><code>scripts/animate_results.py</code></td><td>The side-by-side replay video.</td><td><code>main()</code></td></tr>
+          <tr class="group"><th colspan="3" scope="colgroup">Checks</th></tr>
+          <tr><td class="file"><code>scripts/test_kinematics.py</code></td><td>Compares <code>fk()</code> with poses from the Panda model files, and <code>space_jacobian()</code> with a numerical Jacobian. No Gazebo needed.</td><td></td></tr>
+          <tr><td class="file"><code>scripts/test_avoid.py</code></td><td>Checks each avoidance function, then simulates the whole designed move in Python. No Gazebo needed.</td><td></td></tr>
+          <tr><td class="file"><code>scripts/check_motion.py</code></td><td>Swings joint 1 in Gazebo to check the connection before running a controller.</td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="prose">
+      <h3>One pass of the control loop</h3>
+      <p>The loop in <code>main()</code> of <code>run_basic.py</code> and <code>run_avoid.py</code> runs about 100 times a second of simulated time. Steps 6 and 7 happen only in the designed controller; everything else is shared.</p>
+    </div>
+    <div class="table-scroll">
+      <table class="text-table">
+        <thead>
+          <tr><th scope="col">Step</th><th scope="col">What happens</th><th scope="col">Code</th><th scope="col">Result</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">1</th><td>Read the joint angles and Gazebo's time</td><td><code>panda.read_with_time()</code></td><td>\(q\) (7 angles), \(t\), \(\Delta t\)</td></tr>
+          <tr><th scope="row">2</th><td>Where the hand should be now</td><td><code>desired_motion(t)</code></td><td>\(p_d,\ \dot p_d\)</td></tr>
+          <tr><th scope="row">3</th><td>Where the hand is</td><td><code>fk(q)</code></td><td>\(R,\ p\)</td></tr>
+          <tr><th scope="row">4</th><td>How joint speeds move the hand</td><td><code>space_jacobian(q)</code>, then the rows shifted to the hand</td><td>\(J\) (6&nbsp;&times;&nbsp;7)</td></tr>
+          <tr><th scope="row">5</th><td>Joint speeds that follow the path and keep the hand down</td><td><code>J_pinv @ twist</code></td><td>\(\dot q_{track}\)</td></tr>
+          <tr><th scope="row">6</th><td>Push the closest part of the arm away from the ball</td><td><code>arm_clearance(q)</code>, <code>point_jacobian()</code>, <code>avoidance_velocity()</code></td><td>\(d,\ c,\ n,\ J_c,\ \dot q_{avoid}\)</td></tr>
+          <tr><th scope="row">7</th><td>Keep only the part of the push that does not move the hand</td><td><code>N = I - J_pinv @ J</code></td><td>\(\dot q = \dot q_{track} + N\dot q_{avoid}\)</td></tr>
+          <tr><th scope="row">8</th><td>Limit the speeds, move the targets forward, keep them within the joint limits, and send them</td><td><code>q_target += qdot * dt</code>, <code>panda.send(q_target)</code></td><td>Gazebo's joint controllers drive each joint to its target</td></tr>
+          <tr><th scope="row">9</th><td>Log the pass</td><td><code>log.append(...)</code></td><td>one CSV row: \(t,\ p_d,\ p,\ q\)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="prose">
+      <h3>The core of the designed controller</h3>
+      <p><code>designed_controller()</code> from <code>run_avoid.py</code>, exactly as it is in the repository. Part 1 is the whole basic controller; parts 2 and 3 are the only additions.</p>
+    </div>
+<pre class="code"><code>def designed_controller(q, p_desired, v_desired):
+<span class="c">    &quot;&quot;&quot;Return seven joint speeds [rad/s] that track the path and avoid the ball.</span>
+<span class="c"></span>
+<span class="c">    Same inputs as basic_controller() in run_basic.py: q [rad], p_desired [m]</span>
+<span class="c">    and v_desired [m/s].</span>
+<span class="c">    &quot;&quot;&quot;</span>
+    <span class="c"># Part 1: the same tracking term as the basic controller. J and J_pinv are</span>
+    <span class="c"># kept for Part 3.</span>
+    T = fk(q)
+    R = T[:3, :3]
+    p = T[:3, 3]
+
+    J_s = space_jacobian(q)
+    J_w = J_s[:3, :]
+    J_vs = J_s[3:, :]
+    J = np.vstack([J_w, J_vs - skew(p) @ J_w])
+
+    w_command = K_ORIENTATION * orientation_error(R, HAND_DOWN)
+    v_command = v_desired + K_POSITION * (p_desired - p)
+    twist = np.concatenate([w_command, v_command])
+
+    J_pinv = J.T @ np.linalg.inv(J @ J.T)
+    qdot_track = J_pinv @ twist
+
+    <span class="c"># Part 2: the push away from the ball.</span>
+    clearance, c, n, k = arm_clearance(q)
+    J_c = point_jacobian(J_s, c, k)
+    qdot_avoid = avoidance_velocity(clearance, J_c, n)
+
+    <span class="c"># Part 3: N = I - J+ J removes any part of the push that would move the hand</span>
+    <span class="c"># (J N = 0), so the hand still follows the path while the elbow moves away.</span>
+    N = np.eye(7) - J_pinv @ J
+    return qdot_track + N @ qdot_avoid</code></pre>
+    <div class="prose">
+      <p>The space Jacobian from <code>kinematics.py</code>, which both controllers use:</p>
+    </div>
+<pre class="code"><code>def space_jacobian(q):
+<span class="c">    &quot;&quot;&quot;Return the 6x7 space Jacobian J_s at joint angles q [rad].</span>
+<span class="c"></span>
+<span class="c">    The spatial twist is J_s @ qdot. Row order is (w, v), matching SCREW_AXES.</span>
+<span class="c">    Column i is screw axis i moved to the current pose by joints 1 to i-1.</span>
+<span class="c">    &quot;&quot;&quot;</span>
+    J = np.zeros((6, 7))
+    T = np.eye(4)  <span class="c"># motion of joints 1 to i-1; for joint 1 nothing has moved yet</span>
+    for i in range(7):
+        <span class="c"># Fill column i before adding joint i to T, because a joint&#x27;s own angle</span>
+        <span class="c"># does not move its axis. Only the joints before it do.</span>
+        J[:, i] = adjoint(T) @ SCREW_AXES[i]
+        T = T @ exp_screw(SCREW_AXES[i], q[i])
+    return J</code></pre>
+
+    <div class="prose">
+      <h3>Design decisions</h3>
+      <ul class="decisions">
+        <li><b>Math separate from the simulator.</b> <code>kinematics.py</code> and <code>avoidance.py</code> never import Gazebo, so <code>test_kinematics.py</code> and <code>test_avoid.py</code> can check them without it. <code>test_avoid.py</code> even runs the whole designed move in Python.</li>
+        <li><b>Speeds in, positions out.</b> The controllers compute joint speeds (resolved-rate control). Gazebo's Panda model takes joint position targets, so each pass adds <span class="nowrap">\(\dot q\,\Delta t\)</span> to the targets, and Gazebo's joint controllers drive the joints there.</li>
+        <li><b>Gazebo's clock.</b> \(\Delta t\) is the simulated time since the last pass. If Gazebo runs slower than real time, the path slows down with it instead of running ahead of the arm.</li>
+        <li><b>No ROS.</b> <code>gz_panda.py</code> uses gz-transport, Gazebo's own messaging library, directly. It is the only control file that needs the Gazebo Python packages.</li>
+        <li><b>Two models of the arm.</b> The controller uses five capsules, which give a closed-form distance and a smooth push. The results are measured with the collision meshes Gazebo uses for contact, which are about 20 mm wider at the forearm.</li>
+        <li><b>Drawing in its own process.</b> gz-transport's Python <code>request()</code> blocks every other Python thread while it waits for an answer, which froze the control loop in an early version. So <code>path_markers.py</code> sends its requests from a separate process, and the loop only drops positions into a queue.</li>
+        <li><b>Every run starts at A.</b> A run checks that the arm is at the start pose and stops otherwise, because moving back to A in joint space could hit the ball. That is why Gazebo is restarted between runs.</li>
+      </ul>
+    </div>
+  </section>
+
   <section class="wrap" id="how" aria-labelledby="how-title">
     <div class="prose">
-      <h2 id="how-title">How it works</h2>
-      <p>All of the kinematics and both controllers are written from scratch in Python with NumPy. No robotics library and no ROS are used.</p>
+      <h2 id="how-title">The math behind the controllers</h2>
+      <p>All of the kinematics and both controllers are written from scratch in Python with NumPy. No robotics library and no ROS are used. Each part below names the functions that implement it.</p>
 
       <h3>The arm and the simulator</h3>
       <p>The arm is a Franka Emika Panda, simulated in Gazebo Harmonic. About 100 times a second, Python reads the seven joint angles from Gazebo and sends back seven joint targets through gz-transport, Gazebo's own messaging library. The controllers produce joint speeds <span class="nowrap">\(\dot q\),</span> and each pass the targets move forward by <span class="nowrap">\(\dot q\,\Delta t\),</span> where \(\Delta t\) is the simulated time since the last pass. Because time comes from Gazebo's clock, the path slows down with the simulation if the computer is busy.</p>
@@ -232,6 +549,7 @@
       $$T(q) = e^{[S_1]q_1}\, e^{[S_2]q_2} \cdots e^{[S_7]q_7}\, M$$
       <p>The space Jacobian \(J_s = \begin{bmatrix} J_\omega \\ J_v \end{bmatrix}\) has one column per joint: the screw axis of that joint, moved to where the earlier joints have put it. To get the velocity of the hand point \(p\) itself, the linear rows are shifted to the hand:</p>
       $$J = \begin{bmatrix} J_\omega \\ J_v - [p]\, J_\omega \end{bmatrix} \qquad (6 \times 7)$$
+      <p class="incode">In the code: <code>exp_screw()</code> builds each \(e^{[S_i]q_i}\) with Rodrigues' formula, <code>fk()</code> multiplies them, and <code>space_jacobian()</code> builds \(J_s\) one column at a time, all in <code>kinematics.py</code>. The shift to the hand is done inside each controller.</p>
 
       <h3>The basic controller: follow the line</h3>
       <p>The desired hand position slides from A to B along a straight line. A quintic time scaling makes it start and stop at rest:</p>
@@ -239,24 +557,28 @@
       <p>The controller asks for the desired velocity plus a correction toward the line, keeps the hand pointing down, and converts that hand motion into joint speeds with the pseudoinverse:</p>
       $$\dot q = J^{+} \begin{bmatrix} \omega_{cmd} \\ v_{cmd} \end{bmatrix}, \qquad v_{cmd} = \dot p_d + K\,(p_d - p), \qquad J^{+} = J^{T}\,(J J^{T})^{-1}$$
       <p>Here <span class="nowrap">\(K = 4\ \text{s}^{-1}\),</span> and \(\omega_{cmd}\) turns the hand back toward pointing down. \(J^{+}\) gives the smallest joint speeds that produce the requested hand motion. It knows nothing about the ball, so the forearm goes wherever those smallest speeds take it, and here that is straight into the ball.</p>
+      <p class="incode">In the code: <code>desired_motion()</code>, <code>orientation_error()</code> and <code>basic_controller()</code> in <code>run_basic.py</code>.</p>
 
       <h3>The designed controller: use the spare joint</h3>
       <p>The hand task fixes six numbers, three for position and three for orientation, but the arm has seven joints. So there is always one way to move the joints that leaves the hand where it is: the elbow can swing around the line from the shoulder to the wrist. Those joint motions form the null space of <span class="nowrap">\(J\).</span> The matrix \(N = I - J^{+}J\) keeps only that part of any joint speed, because <span class="nowrap">\(J N = J - J J^{T}(JJ^{T})^{-1} J = 0\).</span> The designed controller adds a push away from the ball through <span class="nowrap">\(N\):</span></p>
       $$\dot q = J^{+} \begin{bmatrix} \omega_{cmd} \\ v_{cmd} \end{bmatrix} + \left(I - J^{+} J\right) \dot q_{avoid}$$
       <p>The first term is exactly the basic controller. The second term cannot move the hand, so the hand follows the same line, and only the elbow and wrist move differently.</p>
+      <p class="incode">In the code: <code>designed_controller()</code> in <code>run_avoid.py</code>, shown in full above.</p>
 
       <h3>Measuring the gap to the ball</h3>
       <p>For the push, the arm is modeled as five capsules: upper arm, elbow, forearm, wrist and hand, each 14 to 15 cm thick. Each pass finds the capsule whose surface is closest to the ball, the gap \(d\) between the two surfaces, the point \(c\) on that capsule's center line closest to the ball, and the unit vector \(n\) from the ball's center toward <span class="nowrap">\(c\).</span> The Jacobian of that point, <span class="nowrap">\(J_c = J_v - [c]\,J_\omega\),</span> uses only the joints before that capsule, since later joints cannot move it. The push is</p>
       $$\dot q_{avoid} = k\, \frac{\max(0,\ d_{safe} - d)}{d_{safe}}\; J_c^{T}\, n, \qquad d_{safe} = 0.30\ \text{m}, \quad k = 20$$
       <p>\(J_c^{T} n\) is the joint motion that moves the closest point straight away from the ball. The push is zero when the arm is more than 30 cm away and grows as it gets closer.</p>
+      <p class="incode">In the code: <code>arm_clearance()</code>, <code>point_jacobian()</code> and <code>avoidance_velocity()</code> in <code>avoidance.py</code>.</p>
       <p>The capsules are a simplified model of the arm. The results below measure the gap with the arm's real collision meshes instead. Near the ball, the forearm is about 20 mm wider than its capsule, so the real gap is about 20 mm smaller than the capsule gap the controller uses.</p>
+      <p class="incode">In the code: <code>mesh_clearance()</code> in <code>arm_meshes.py</code> moves each link's mesh with the same product of exponentials as <code>fk()</code>.</p>
     </div>
   </section>
 
   <section class="wrap" id="results" aria-labelledby="results-title">
     <div class="prose">
       <h2 id="results-title">Results</h2>
-      <p>Numbers from one run of each controller in Gazebo, logged every pass.</p>
+      <p>Numbers from one run of each controller in Gazebo, logged every pass. Every figure in this section is drawn by <code>scripts/plot_results.py</code> from the two CSV files the runs saved, <code>results/basic_run.csv</code> and <code>results/avoid_run.csv</code>.</p>
     </div>
 
     <div class="table-scroll">

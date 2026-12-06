@@ -1,14 +1,15 @@
 #!/usr/bin/python3
 """
-check_motion.py - Step 2 check for the Gazebo Panda setup.
+check_motion.py - Connection check between Python and the Panda in Gazebo.
 
-Tests the two connections every later controller needs:
+Tests the two connections both controllers need:
     READ:  joint angles arrive from Gazebo in Python
     WRITE: targets sent from Python move the arm
 
 The test moves the arm to its start pose at point A, swings joint 1 back and
-forth, returns to the start pose, and prints PASS or FAIL. Start bash run_sim.sh first, then run this in a
-second terminal:
+forth, returns to the start pose, and prints PASS or FAIL. It uses only
+gz_panda.py, so it can find a connection problem before any controller runs.
+Start bash run_sim.sh first, then run this in a second terminal:
 
     /usr/bin/python3 scripts/check_motion.py
 """

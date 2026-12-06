@@ -10,6 +10,12 @@ The first term tracks the A-to-B path exactly as in run_basic.py. The second
 term pushes the arm away from the ball, and (I - J+ J) keeps that push from
 moving the hand.
 
+Role in the project: the designed controller. The path, the constants and the
+loop are the same as in run_basic.py; only the controller function differs.
+    Uses:     run_basic.py (path and constants), kinematics.py, avoidance.py
+              (distance to the ball and the push), gz_panda.py, path_markers.py.
+    Produces: results/avoid_run.csv, one row per pass.
+
 Restart the simulator before each run so the arm begins at point A:
 
     Terminal 1: bash run_sim.sh
@@ -58,7 +64,11 @@ TRAIL_COLOR = DESIGNED_TRAIL_COLOR
 
 
 def designed_controller(q, p_desired, v_desired):
-    """Return seven joint speeds [rad/s] that track the path and avoid the ball."""
+    """Return seven joint speeds [rad/s] that track the path and avoid the ball.
+
+    Same inputs as basic_controller() in run_basic.py: q [rad], p_desired [m]
+    and v_desired [m/s].
+    """
     # Part 1: the same tracking term as the basic controller. J and J_pinv are
     # kept for Part 3.
     T = fk(q)
@@ -89,7 +99,10 @@ def designed_controller(q, p_desired, v_desired):
 
 
 def save_log(rows):
-    """Write one line per loop pass to RESULTS_FILE."""
+    """Write one line per loop pass to RESULTS_FILE.
+
+    Same columns as run_basic.py, plus the capsule clearance [m].
+    """
     RESULTS_FILE.parent.mkdir(exist_ok=True)
     with RESULTS_FILE.open("w", newline="") as file:
         writer = csv.writer(file)
@@ -102,6 +115,7 @@ def save_log(rows):
 
 
 def main(argv=None):
+    """Connect to Gazebo, run the move from A to B, save the log and print the results."""
     args = parse_run_args(argv, DESCRIPTION)
 
     # Imported here, not at the top, so the tests can import this file on a

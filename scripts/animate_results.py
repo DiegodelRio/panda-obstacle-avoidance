@@ -13,6 +13,10 @@ for contact (arm_meshes.py), so COLLISION means the arm is touching the ball.
 
 Saves docs/media/comparison.mp4 and a still frame, docs/media/comparison_still.png.
 
+Role in the project: a replay built from the logged data, so the runs can be
+seen without running Gazebo. Uses plot_results.py (loading the CSVs),
+arm_meshes.py (arm shape and gap) and avoidance.py (the ball).
+
     /usr/bin/python3 scripts/animate_results.py
 
 Needs matplotlib and ffmpeg: sudo apt install python3-matplotlib ffmpeg

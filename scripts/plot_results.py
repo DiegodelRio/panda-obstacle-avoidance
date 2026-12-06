@@ -2,6 +2,10 @@
 """
 plot_results.py - Turns the saved runs into figures for the README and homepage.
 
+Role in the project: analysis after the simulation. It needs no Gazebo: only
+the CSV files the two run scripts saved, plus arm_meshes.py and avoidance.py to
+recompute the clearance from the logged joint angles.
+
 Reads results/basic_run.csv and results/avoid_run.csv (either one may be
 missing) and saves five PNG figures in docs/media/:
 
@@ -58,7 +62,11 @@ BALL = "#ec4647"
 
 
 def load_run(path):
-    """Return a run's time, desired position, actual position and joint angles."""
+    """Return a run's time, desired position, actual position and joint angles.
+
+    The result is a dict of arrays: t (n,) [s], p_desired and p (n, 3) [m],
+    q (n, 7) [rad], one row per pass of the control loop.
+    """
     data = np.genfromtxt(path, delimiter=",", names=True)
     return {
         "t": data["t"],

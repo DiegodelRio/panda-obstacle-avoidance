@@ -11,6 +11,41 @@ All kinematics and controllers are written from scratch with NumPy: product-of-e
 
 MECH 5390/6390 Special Topics: Modern Robotics, Fall 2026, The University of Texas at El Paso.
 
+## Code architecture
+
+Gazebo simulates the arm and the ball. A separate Python program runs the control loop: it reads the joint angles, computes joint speeds with NumPy, and sends joint targets back. After the runs, other Python scripts turn the logged data into the figures and the replay on the project page. The math (`kinematics.py`, `avoidance.py`) never imports Gazebo, so the tests check it without the simulator.
+
+```
+Gazebo Harmonic        run_sim.sh, worlds/panda_world.sdf, models/panda/model.sdf
+   |  joint angles q, sim time                      ^  joint targets q_target
+   v                                                |
+gz_panda.py            GzPanda.read_with_time()     GzPanda.send()
+   |                                                ^
+   v                                                |
+run_basic.py / run_avoid.py      control loop, about 100 passes per simulated second
+   |-- kinematics.py      fk(), space_jacobian()
+   |-- avoidance.py       arm_clearance(), point_jacobian(), avoidance_velocity()   designed only
+   |-- path_markers.py    camera and path drawing, in its own process               display only
+   v
+results/basic_run.csv, results/avoid_run.csv        one row per pass
+   v
+plot_results.py, animate_results.py, arm_meshes.py  ->  docs/media/ (figures, replay)
+```
+
+One pass of the control loop, in `main()` of `run_basic.py` and `run_avoid.py`:
+
+1. `panda.read_with_time()`: the joint angles `q`, Gazebo's time `t`, and `dt` since the last pass.
+2. `desired_motion(t)`: where the end-effector should be (`p_d`) and how fast it should move (`v_d`).
+3. `fk(q)`: where the end-effector is (`R`, `p`).
+4. `space_jacobian(q)`, then its linear rows shifted to the end-effector: `J` (6 × 7).
+5. `J_pinv @ twist`: joint speeds that follow the path and keep the hand pointing down. The basic controller stops here.
+6. Designed only: `arm_clearance(q)`, `point_jacobian()` and `avoidance_velocity()` give the push away from the ball.
+7. Designed only: `N = I - J_pinv @ J` keeps the part of the push that does not move the end-effector, and `qdot = qdot_track + N @ qdot_avoid`.
+8. Clip the speeds, `q_target += qdot * dt`, clip to the joint limits, and `panda.send(q_target)`. Gazebo's joint controllers drive each joint to its target.
+9. Log one row: `t`, `p_d`, `p`, `q`.
+
+Each script starts with a short description of its role and which files it uses, and each function's docstring gives its inputs and outputs with units. The project page shows the same structure as a diagram, with the designed controller's code.
+
 ## Requirements
 
 - Ubuntu 22.04 or 24.04
