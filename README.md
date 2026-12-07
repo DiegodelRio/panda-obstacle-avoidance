@@ -246,43 +246,91 @@ The closest approach is measured between the ball and the arm's collision meshes
 
 ## How it works
 
+### The task
+
+The hand starts at A = (0.35, −0.15, 0.25) m and must reach B = (0.60, 0.15, 0.35) m along a straight line in 8 s, pointing straight down the whole time, and then hold at B for 1 s. The ball (center (0.26, 0.12, 0.66) m, radius 0.08 m) is above the line, so it never blocks the hand itself. It blocks the space the forearm sweeps through when the hand moves from A to B. Both controllers start from the same joint angles, which put the hand at A.
+
 ### Forward kinematics (`scripts/kinematics.py`)
 
-Product of exponentials, with the screw axes and the end-effector pose `M` found at zero pose:
+With every joint at zero, each joint *i* is a rotation axis $\omega_i$ through a point $x_i$. Its screw axis is $S_i = (\omega_i, v_i)$ with $v_i = -\omega_i \times x_i$, and the hand's pose at zero is $M$ (position (0.088, 0, 0.8226) m, pointing down). Turning joint *i* by $\theta$ moves everything after it by
+
+$$e^{[S]\theta} = \begin{bmatrix} e^{[\omega]\theta} & G(\theta)\, v \\ 0 & 1 \end{bmatrix}$$
+
+$$e^{[\omega]\theta} = I + \sin\theta\,[\omega] + (1-\cos\theta)[\omega]^2, \qquad G(\theta) = I\theta + (1-\cos\theta)[\omega] + (\theta-\sin\theta)[\omega]^2$$
+
+$e^{[\omega]\theta}$ is Rodrigues' formula for the rotation, and $G(\theta)$ accounts for the axis not passing through the base origin.
+
+The hand pose is the product of the seven joint motions, applied from the base out:
 
 $$T(q) = e^{[S_1]q_1} e^{[S_2]q_2} \cdots e^{[S_7]q_7} M$$
 
-The space Jacobian's column *i* is screw axis *i* moved by joints 1 to *i* − 1:
+The space Jacobian's column *i* is screw axis *i* carried to where joints 1 to *i* − 1 have moved it:
 
 $$J_{s,i} = \mathrm{Ad}_{e^{[S_1]q_1} \cdots e^{[S_{i-1}]q_{i-1}}} \, S_i$$
 
-The controllers use the Jacobian of the end-effector point `p`, whose linear rows are shifted from the base origin to the end-effector:
+$J_s \dot q$ is the twist $(\omega, v_s)$, where $v_s$ is the velocity of the point of the moving link that is at the base origin at that instant, not of the hand. The hand point $p$ moves at $\dot p = v_s + \omega \times p = v_s - [p]\,\omega$, so the controllers use the hand Jacobian
 
-$$J = \begin{bmatrix} J_\omega \\ J_v - [p] J_\omega \end{bmatrix}$$
+$$J = \begin{bmatrix} J_\omega \\ J_v - [p] J_\omega \end{bmatrix} \qquad (6 \times 7)$$
+
+`test_kinematics.py` checks `fk()` against two poses from the Panda's model files and every Jacobian column against a numerical derivative of `fk()`.
 
 ### Basic controller (`scripts/run_basic.py`)
 
-The desired path is a straight line with a quintic time scaling, so the hand starts and stops at rest:
+The desired position slides along the line with a quintic time scaling, which has zero speed and zero acceleration at both ends, so the hand starts and stops smoothly:
 
-$$p_d(t) = A + s(t)(B - A), \qquad s(\tau) = 10\tau^3 - 15\tau^4 + 6\tau^5, \quad \tau = t / T$$
+$$p_d(t) = A + s(t)(B - A), \qquad s(\tau) = 10\tau^3 - 15\tau^4 + 6\tau^5, \quad \tau = t / T, \qquad \dot p_d = \dot s\,(B - A)$$
 
-The joint speeds come from the pseudoinverse, with feedback on the position and orientation errors:
+The controller asks for the path velocity plus a correction toward the path, and an angular velocity that turns the hand back to pointing down:
 
-$$\dot q = J^{+} \begin{bmatrix} \omega_{cmd} \\ v_{cmd} \end{bmatrix}, \qquad v_{cmd} = \dot p_d + K (p_d - p), \qquad J^{+} = J^T (J J^T)^{-1}$$
+$$v_{cmd} = \dot p_d + K_p (p_d - p), \qquad \omega_{cmd} = K_o\, e_R, \qquad e_R = \tfrac{1}{2} \sum_{i=1}^{3} r_i \times r_{d,i}$$
+
+where $r_i$ are the columns of the hand's rotation matrix, $r_{d,i}$ those of the pointing-down orientation, and $K_p = K_o = 4\ \text{s}^{-1}$. Six numbers are requested from seven joints, so infinitely many joint speeds give the same hand motion. The pseudoinverse picks the one with the smallest $|\dot q|$:
+
+$$\dot q = J^{+} \begin{bmatrix} \omega_{cmd} \\ v_{cmd} \end{bmatrix}, \qquad J^{+} = J^T (J J^T)^{-1}$$
+
+Before it is sent, $\dot q$ is clipped to 1.5 rad/s per joint and the new targets to the Panda's joint limits.
+
+**Why it hits the ball.** Nothing in this law knows about the ball. The smallest joint speeds that move the hand from A to B swing the forearm straight through the space where the ball is, so at 3.1 s the forearm reaches it. Gazebo's contact holds the arm back, and the hand is pushed off the line.
 
 ### Designed controller (`scripts/avoidance.py`, `scripts/run_avoid.py`)
 
-The arm has 7 joints and the task uses 6, so one joint motion is left over. The null-space term uses it to move the elbow without moving the hand:
+**The spare joint.** Because the arm has one more joint than the hand task needs, there is one way to move the joints that leaves the hand where it is: the elbow swinging around the line from the shoulder to the wrist. Those joint speeds form the null space of $J$. The matrix
+
+$$N = I - J^{+} J, \qquad J N = J - J J^T (J J^T)^{-1} J = 0$$
+
+keeps only that part of any joint speed. The designed controller is the basic controller plus a push sent through $N$:
 
 $$\dot q = J^{+} \begin{bmatrix} \omega_{cmd} \\ v_{cmd} \end{bmatrix} + (I - J^{+} J)\, \dot q_{avoid}$$
 
-$$\dot q_{avoid} = k \, \frac{\max(0,\ d_{safe} - d)}{d_{safe}} \, J_c^T n$$
+Since $J N = 0$, the second term adds nothing to the hand's motion, so the hand follows the same line as with the basic controller. `test_avoid.py` checks this directly: the two controllers give different joint speeds but the same $J \dot q$.
 
-Here `d` is the gap between the arm and the ball, `c` is the point of the closest capsule's center line that is nearest the ball, `n` points from the ball toward `c`, and `J_c` is the Jacobian of `c`. The arm is modeled as 5 capsules to find `d`.
+**The gap to the ball.** For the push, the arm is modeled as five capsules, each a line segment with a radius:
+
+| Capsule | Moved by joints | Radius |
+| --- | --- | --- |
+| Upper arm | 1–3 | 75 mm |
+| Elbow | 1–4 | 75 mm |
+| Forearm | 1–5 | 70 mm |
+| Wrist | 1–6 | 70 mm |
+| Hand | 1–7 | 70 mm |
+
+Each segment's end points are known at zero pose and move with the product of exponentials up to their link, $e^{[S_1]q_1} \cdots e^{[S_k]q_k}$. On each segment from $a$ to $b$, the point closest to the ball's center $o$ is
+
+$$c = a + t\,(b - a), \qquad t = \mathrm{clip}\!\left( \frac{(o - a) \cdot (b - a)}{|b - a|^2},\ 0,\ 1 \right)$$
+
+The gap is $d = |c - o| - r_{capsule} - r_{ball}$, and the unit vector $n = (c - o)/|c - o|$ points from the ball toward $c$. The capsule with the smallest $d$ is the one used.
+
+**The push.** The point $c$ is fixed to a link moved by joints 1 to *k*, so its velocity is $\dot c = J_c \dot q$ with $J_c = J_v - [c] J_\omega$ in the first *k* columns and zeros after. The gap changes at $\dot d = n^T \dot c = (J_c^T n)^T \dot q$, so $J_c^T n$ is the gradient of the gap with respect to the joint angles: the joint direction that opens the gap fastest. The push follows it, with a strength that is zero beyond $d_{safe}$ and grows as the arm gets closer:
+
+$$\dot q_{avoid} = k\, \frac{\max(0,\ d_{safe} - d)}{d_{safe}}\, J_c^T n, \qquad d_{safe} = 0.30\ \text{m}, \quad k = 20$$
+
+After the projection, the push changes the gap at a rate proportional to $(J_c^T n)^T N (J_c^T n) = |N J_c^T n|^2 \ge 0$ ($N$ is symmetric and $N^2 = N$), so on its own it can only open the gap. The arm starts with the forearm 87 mm from the ball in the capsule model, inside $d_{safe}$, so the push is on from the first pass and the elbow swings away before the forearm gets close.
+
+**Why capsules.** The distance to a segment has a closed form and changes smoothly as the arm moves, so the push does not jump from one pass to the next, and each closest point belongs to one link, which gives its Jacobian directly. The real meshes are used only to measure the results.
 
 ### Checking the gap with the real shapes (`scripts/arm_meshes.py`)
 
-The capsules are a simplified model, so the results are measured with the arm's collision meshes instead. Each mesh is fixed to one link, whose frame at zero pose `M_link` comes from the joint chain in `model.sdf`. At joint angles `q` the mesh moves with the same product of exponentials as the end-effector, `e^[S1]q1 ⋯ e^[Sk]qk · M_link`. The gap is the distance from the ball's center to the closest point on any mesh triangle, minus the ball's radius.
+The capsules are a simplified model, so the results are measured with the arm's collision meshes, the same 2300 triangles Gazebo uses for contact. Each mesh is fixed to one link, whose frame at zero pose `M_link` comes from the joint chain in `model.sdf`. At joint angles `q` the mesh moves with the same product of exponentials as the end-effector, `e^[S1]q1 ⋯ e^[Sk]qk · M_link`. For every triangle, the point closest to the ball's center is a corner, a point on an edge, or a point inside, and the signs of a few dot products tell which (Ericson, *Real-Time Collision Detection*, 5.1.5). The gap is the smallest of those distances minus the ball's radius. Near the ball the forearm mesh is about 20 mm wider than its capsule, so the real gap is about 20 mm smaller than the capsule gap: 67.6 mm instead of 87.0 mm at the closest point of the designed run.
 
 ### How Gazebo moves the joints
 
@@ -295,6 +343,20 @@ The control loop runs about 100 times a second. Each pass reads the joint angles
 ### Drawing in Gazebo (`scripts/path_markers.py`)
 
 The camera and the path markers are set through Gazebo's GUI services. Those requests run in a separate Python process: gz-transport's Python `request()` holds Python's global lock while it waits, which would freeze the control loop.
+
+### Settings
+
+| Setting | Value | File |
+| --- | --- | --- |
+| Path end points A, B | (0.35, −0.15, 0.25), (0.60, 0.15, 0.35) m | `run_basic.py`, dots in `panda_world.sdf` |
+| Move time, hold time | 8 s, 1 s | `run_basic.py` |
+| Control loop rate | 100 Hz (physics 1 kHz) | `run_basic.py`, `panda_world.sdf` |
+| Feedback gains $K_p$, $K_o$ | 4 s⁻¹ | `run_basic.py` |
+| Joint speed limit | 1.5 rad/s | `run_basic.py`, `model.sdf` |
+| Ball center, radius | (0.26, 0.12, 0.66) m, 0.08 m | `avoidance.py`, `panda_world.sdf` |
+| Push distance $d_{safe}$, strength $k$ | 0.30 m, 20 | `avoidance.py` |
+
+To move the ball, change it in both `avoidance.py` and `worlds/panda_world.sdf`.
 
 ## Project layout
 
