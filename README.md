@@ -11,6 +11,23 @@ All kinematics and controllers are written from scratch with NumPy: product-of-e
 
 MECH 5390/6390 Special Topics: Modern Robotics, Fall 2026, The University of Texas at El Paso.
 
+## For the instructor
+
+**Without running anything**
+
+1. The [project page](https://diegodelrio.github.io/panda-obstacle-avoidance/) shows both runs recorded in Gazebo, a side-by-side replay with the arm-to-ball clearance and CLEAR or COLLISION, a second-by-second timeline of each run, the code architecture, the math, and the results.
+2. Every script starts with a header that explains what it does, how it fits with the other files, how it works step by step with the equations, and what result to expect. Start with `scripts/run_avoid.py` (the designed controller) and `scripts/avoidance.py` (the distance to the ball and the push away from it).
+3. Results: the basic controller's forearm hits the ball at 3.1 s and the hand ends 269 mm from B. The designed controller tracks the line to within 2.2 mm and never comes closer than 67.6 mm to the ball. See [Results](#results).
+
+**To run it**, after [Install](#install): the two checks below take a few seconds and need no Gazebo. Each simulation run takes 10 to 20 seconds once Gazebo is open.
+
+```bash
+/usr/bin/python3 scripts/test_kinematics.py
+/usr/bin/python3 scripts/test_avoid.py
+```
+
+Then [Run the simulation](#run-the-simulation): Gazebo in one terminal, a controller in another, restarting Gazebo between the two controllers.
+
 ## Code architecture
 
 Gazebo simulates the arm and the ball. A separate Python program runs the control loop: it reads the joint angles, computes joint speeds with NumPy, and sends joint targets back. After the runs, other Python scripts turn the logged data into the figures and the replay on the project page. The math (`kinematics.py`, `avoidance.py`) never imports Gazebo, so the tests check it without the simulator.
@@ -188,13 +205,22 @@ Both scripts take these options:
 
 ### Troubleshooting
 
-Optional connection check, which swings joint 1 and prints PASS or FAIL:
+| What you see | Why | What to do |
+| --- | --- | --- |
+| `gz sim` prints only a list of commands (`help`, `sdf`) | ROS 2 is sourced in that terminal, and it points `gz` at ROS's own copy of the Gazebo tools | Use `bash run_sim.sh`, which handles this. By hand: `GZ_CONFIG_PATH=/usr/share/gz /usr/bin/gz sim ...` |
+| `ModuleNotFoundError: No module named 'gz'` | The script was started with a conda or virtual-environment Python | Start every script with `/usr/bin/python3`, the Python the Gazebo packages are installed for |
+| `No joint state arrived. Check that bash run_sim.sh is running.` | Gazebo is not running yet, or it is still loading | Start `bash run_sim.sh` in another terminal, wait for the window, and run the controller again |
+| `The arm is not at point A. Restart the simulator and try again.` | An earlier run already moved the arm | Close Gazebo (Ctrl+C in its terminal), run `bash run_sim.sh` again, then the controller |
+| `Camera view not set` or `Path markers: the Gazebo window did not answer` | The Gazebo window was slow to open | Harmless: the controller runs normally. Set the view by hand, or add `--view none --no-markers` |
+| The Gazebo window stays black or closes with an OpenGL error (common in virtual machines) | No 3D graphics driver | Run `export LIBGL_ALWAYS_SOFTWARE=1` in both terminals before starting. Gazebo is slower, but the results are the same because the controller uses Gazebo's clock |
+| `ModuleNotFoundError: No module named 'matplotlib'`, or an error about `ffmpeg` | Install step 2 was skipped | `sudo apt-get install python3-matplotlib ffmpeg` |
+| `Could not get lock /var/lib/dpkg/lock-frontend` during install | Ubuntu is installing its automatic updates | Wait until they finish, then run the command again |
+
+To check only the connection between Python and Gazebo, run this with Gazebo open. It swings joint 1 and prints PASS or FAIL:
 
 ```bash
 /usr/bin/python3 scripts/check_motion.py
 ```
-
-Use `/usr/bin/python3` for every script. The Gazebo Python packages are installed for the system Python, so a virtual environment or conda will not find them.
 
 ## Plots and replay video
 
@@ -257,6 +283,10 @@ Here `d` is the gap between the arm and the ball, `c` is the point of the closes
 ### Checking the gap with the real shapes (`scripts/arm_meshes.py`)
 
 The capsules are a simplified model, so the results are measured with the arm's collision meshes instead. Each mesh is fixed to one link, whose frame at zero pose `M_link` comes from the joint chain in `model.sdf`. At joint angles `q` the mesh moves with the same product of exponentials as the end-effector, `e^[S1]q1 ⋯ e^[Sk]qk · M_link`. The gap is the distance from the ball's center to the closest point on any mesh triangle, minus the ball's radius.
+
+### How Gazebo moves the joints
+
+The controllers send joint position targets, not torques. In `model.sdf`, each joint has a JointPositionController plugin that listens on `/panda/jointN/cmd_pos` and drives its joint toward the target at up to 1.5 rad/s. A JointStatePublisher plugin publishes every joint's angle and speed, stamped with the simulation time. Gazebo's physics runs at 1 kHz, ten times faster than the control loop. The ball is a static model with a collision shape, so the arm cannot push it, and Gazebo's contact solver stops the arm when its collision meshes reach the ball.
 
 ### Timing
 
