@@ -44,7 +44,7 @@ One pass of the control loop, in `main()` of `run_basic.py` and `run_avoid.py`:
 8. Clip the speeds, `q_target += qdot * dt`, clip to the joint limits, and `panda.send(q_target)`. Gazebo's joint controllers drive each joint to its target.
 9. Log one row: `t`, `p_d`, `p`, `q`.
 
-Each script starts with a short description of its role and which files it uses, and each function's docstring gives its inputs and outputs with units. The project page shows the same structure as a diagram, with the designed controller's code.
+Each script starts with a header that explains it in the same order: what it does, how it fits with the other files, how it works step by step with the equations, what result to expect, and how to run it. The comments in `run_basic.py` and `run_avoid.py` use the step numbers above, and each function's docstring gives its inputs and outputs with units. The project page shows the same structure as a diagram, with the designed controller's code.
 
 ## Requirements
 
@@ -57,7 +57,7 @@ The project runs on a CPU and does not need a dedicated GPU.
 
 ## Install
 
-### 1. Gazebo Harmonic and the Python packages
+### 1. Gazebo Harmonic and its Python bindings
 
 ```bash
 sudo apt-get update
@@ -65,12 +65,27 @@ sudo apt-get install curl lsb-release gnupg
 sudo curl https://packages.osrfoundation.org/gazebo.gpg --output /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] https://packages.osrfoundation.org/gazebo/ubuntu-stable $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/gazebo-stable.list > /dev/null
 sudo apt-get update
-sudo apt-get install gz-harmonic python3-gz-transport13 python3-numpy python3-matplotlib ffmpeg git
+sudo apt-get install gz-harmonic python3-gz-transport13
 ```
 
 If ROS 2 is installed on the same computer, run `apt-get install -s gz-harmonic` first and check that it does not remove any `ros-*` packages.
 
-### 2. Check the install
+### 2. NumPy, matplotlib, ffmpeg and git
+
+```bash
+sudo apt-get install python3-numpy python3-matplotlib ffmpeg git
+```
+
+| Package | Used for |
+| --- | --- |
+| `python3-numpy` | All the kinematics and both controllers |
+| `python3-matplotlib` | The figures (`plot_results.py`) and the replay video (`animate_results.py`) |
+| `ffmpeg` | Encoding the replay video to MP4 (`animate_results.py`) |
+| `git` | Getting the code |
+
+They are installed with `apt`, not `pip`, because the scripts run with the system Python (`/usr/bin/python3`), the same one the Gazebo bindings are installed for. The controllers need only NumPy; matplotlib and ffmpeg are needed only for the plots and the video.
+
+### 3. Check the install
 
 ```bash
 gz sim shapes.sdf
@@ -87,10 +102,13 @@ GZ_CONFIG_PATH=/usr/share/gz /usr/bin/gz sim shapes.sdf
 Close the window, then run:
 
 ```bash
-/usr/bin/python3 -c "from gz.transport13 import Node; import numpy; print('ok')"
+/usr/bin/python3 -c "from gz.transport13 import Node; import numpy, matplotlib; print('ok')"
+ffmpeg -version | head -1
 ```
 
-### 3. Get the code
+The first line should print `ok` and the second the ffmpeg version.
+
+### 4. Get the code
 
 ```bash
 git clone https://github.com/DiegodelRio/panda-obstacle-avoidance.git
@@ -188,6 +206,8 @@ After both controllers have run, draw the figures from `results/basic_run.csv` a
 ```
 
 `plot_results.py` saves five figures and prints the numbers for the results table. `animate_results.py` replays both runs side by side as a 3D animation, with the time, the gap between the arm and the ball, and CLEAR or COLLISION. Both save to `docs/media/`, where the project page uses them.
+
+These two need matplotlib, and `animate_results.py` also needs ffmpeg (Install, step 2). `ModuleNotFoundError: No module named 'matplotlib'` or an error that mentions `ffmpeg` means that step was skipped.
 
 ## Results
 

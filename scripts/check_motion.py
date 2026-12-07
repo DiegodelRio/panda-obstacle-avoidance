@@ -1,17 +1,30 @@
 #!/usr/bin/python3
 """
-check_motion.py - Connection check between Python and the Panda in Gazebo.
+check_motion.py - Checks the connection between Python and the Panda in Gazebo.
 
-Tests the two connections both controllers need:
-    READ:  joint angles arrive from Gazebo in Python
-    WRITE: targets sent from Python move the arm
+What it does
+    Tests the two connections both controllers need, before any controller
+    runs, and prints PASS or FAIL:
+        read   joint angles arrive from Gazebo in Python
+        write  targets sent from Python move the arm
+    If this fails, the problem is the Gazebo setup, not the control code.
 
-The test moves the arm to its start pose at point A, swings joint 1 back and
-forth, returns to the start pose, and prints PASS or FAIL. It uses only
-gz_panda.py, so it can find a connection problem before any controller runs.
-Start bash run_sim.sh first, then run this in a second terminal:
+How it fits with the other files
+    Uses only gz_panda.py. No kinematics and no controller.
 
-    /usr/bin/python3 scripts/check_motion.py
+How it works
+    1. Wait up to 5 s for a joint state. None means Gazebo is not running,
+       is paused, or publishes on another topic.
+    2. Send the start pose until every joint is within SETTLED_TOLERANCE of it.
+    3. Swing joint 1 as  start + AMPLITUDE sin(2 pi FREQUENCY t)  for
+       SWING_TIME seconds, recording how far the angle lags its target and how
+       far it moves. The swing is small, so the arm stays clear of the ball.
+    4. Return to the start pose. PASS if the arm got back, the lag stayed below
+       MAX_TRACKING_ERROR and joint 1 moved more than MIN_SWING_RANGE.
+
+Run it (with the simulator running):
+    Terminal 1:  bash run_sim.sh
+    Terminal 2:  /usr/bin/python3 scripts/check_motion.py
 """
 
 import math

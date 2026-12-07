@@ -1,20 +1,37 @@
 """
-arm_meshes.py - The Panda's collision meshes, placed at any joint angles q.
+arm_meshes.py - The Panda's collision meshes placed at any joint angles q, and
+the real gap between the arm and the ball.
 
-Gazebo detects contact with these same meshes (models/panda/meshes/collision),
-so the gap measured here is the real gap between the arm and the ball. The
-controller itself uses the simpler capsule model in avoidance.py.
+What it does
+    Gazebo detects contact with the triangle meshes in
+    models/panda/meshes/collision (about 2300 triangles for the whole arm).
+    This file puts those same triangles where they are at a logged q and
+    measures the smallest distance to the ball. So "touching" here means the
+    same thing as a contact in Gazebo.
 
-Role in the project: measuring the results. Used by plot_results.py and
-animate_results.py, after the runs; the controllers do not use it.
+How it fits with the other files
+    Used by  plot_results.py (clearance figure) and animate_results.py (the
+             arm drawing and the CLEAR / COLLISION label). Only after the runs:
+             the controllers use the capsule model in avoidance.py instead.
+    Uses     avoidance.py (link_transforms(), the ball), NumPy and the
+             standard library.
 
-Each mesh is fixed to one link. At zero pose the link's frame is M_link, read
-from the joint chain in model.sdf. At joint angles q the link has moved with the
-joints before it, the same product of exponentials as fk():
-
-    T_link(q) = e^[S1]q1 * ... * e^[Sk]qk * M_link
-
-Uses only NumPy and the standard library.
+How it works
+    1. Load each link's STL file once, when this file is imported (load_stl()).
+    2. Find each link's frame at zero pose, M_link, by walking the joint chain
+       in model.sdf: each joint's <pose> places its child link in its parent's
+       frame (zero_pose_frames(), pose_matrix()).
+    3. At joint angles q, a link moved by joints 1 to k is at
+           T_link(q) = e^[S1]q1 ... e^[Sk]qk M_link
+       the same product of exponentials as fk(). Every triangle corner moves
+       by that transform (arm_triangles()).
+    4. For every triangle, find its point closest to the ball's center. It can
+       be a corner, a point on an edge, or a point inside, and the signs of a
+       few dot products tell which (Ericson, Real-Time Collision Detection,
+       5.1.5). All triangles are done at once with NumPy
+       (closest_points_on_triangles()).
+    5. Gap = smallest of those distances - ball radius (mesh_clearance()).
+       Negative means the mesh reaches into the ball.
 """
 
 import xml.etree.ElementTree as ET

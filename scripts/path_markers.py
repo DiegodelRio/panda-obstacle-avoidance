@@ -1,29 +1,47 @@
 """
-path_markers.py - Draws the desired and actual end-effector paths inside Gazebo,
-and moves the Gazebo camera to a preset view for recording videos.
+path_markers.py - Draws the desired and actual hand paths inside Gazebo, and
+sets the Gazebo camera to a preset view for recording videos.
 
-Role in the project: display only. run_basic.py and run_avoid.py create a
-PathMarkers object and hand it each pass's positions; nothing the controllers
-compute depends on it, and --no-markers turns it off.
+What it does
+    Display only. It draws, as small spheres so they show up in a video:
+        dark gray dots   the desired straight line from A to B
+        yellow ball      where the hand should be right now, p_d(t)
+        colored trail    where the hand actually went, p(t) from fk(q)
+                         (orange for the basic run, blue for the designed run)
+    Nothing the controllers compute depends on it. --no-markers turns the
+    drawing off, and --view none leaves the camera alone.
 
-What is drawn (all as small spheres, so they show up clearly in a video):
-    dark gray dots   the desired straight line from A to B
-    yellow ball      where the hand should be right now, p_d(t)
-    colored trail    where the hand actually went, p(t) from fk(q)
+How it fits with the other files
+    Used by  run_basic.py and run_avoid.py: parse_run_args() reads their
+             command-line options, and a PathMarkers object receives
+             p_d and p on every pass.
+    Uses     gz-transport13 and gz.msgs10 (no ROS).
 
-How it works: Gazebo's window answers requests on the /marker_array service
-(markers) and the /gui/move_to/pose service (camera). This file sends them
-gz.msgs messages through gz-transport, so no ROS is needed.
+How it works
+    1. start() launches a separate drawing process and waits (at most
+       READY_WAIT seconds) while it sets the camera and draws the desired line.
+    2. On every pass, update() drops (p_d, p) into a queue and returns at once.
+    3. The drawing process collects the queue every UPDATE_PERIOD seconds,
+       moves the yellow target and adds a trail sphere whenever the hand has
+       moved MIN_TRAIL_STEP or more.
+    4. stop() sends None, which tells the drawing process to finish.
+    The markers and the camera are requests to two services of the Gazebo
+    window: /marker_array (Marker_V message) and /gui/move_to/pose (GUICamera).
 
-Why a separate process: gz-transport's Python request() keeps Python's global
-lock (the GIL) while it waits for the answer. In the controller's program that
-is a deadlock: gz-transport receives joint states and service answers on the
-same background thread, and that thread needs the GIL to run the joint-state
-callback in gz_panda.py. So the answer is never read, the request times out,
-and the control loop is frozen the whole time. Here, every request runs in its
-own process with its own Node and no subscriptions, and the controller only
-drops positions into a queue, which never waits. If Gazebo doesn't answer, the
-drawing stops and the controller runs exactly as it would without it.
+    Why a separate process: gz-transport's Python request() keeps Python's
+    global lock (the GIL) while it waits for the answer. In the controller's
+    program that is a deadlock: gz-transport receives joint states and service
+    answers on the same background thread, and that thread needs the GIL to run
+    the joint-state callback in gz_panda.py. So the answer is never read, the
+    request times out, and the control loop is frozen the whole time. Here,
+    every request runs in its own process with its own Node and no
+    subscriptions, and the controller only drops positions into a queue, which
+    never waits. If Gazebo does not answer, the drawing stops and the
+    controller runs exactly as it would without it.
+
+Settings
+    VIEWS        camera presets (camera position, point it looks at) [m].
+    *_SIZE       sphere diameters [m];  *_COLOR  (red, green, blue, alpha).
 """
 
 import argparse

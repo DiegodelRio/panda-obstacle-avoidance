@@ -1,25 +1,38 @@
 #!/usr/bin/python3
 """
-animate_results.py - Replays the two logged runs side by side as a 3D animation.
+animate_results.py - Replays the two logged runs side by side as a 3D video.
 
-Reads results/basic_run.csv and results/avoid_run.csv and draws, for each frame:
-    the arm's collision meshes at the logged joint angles
-    the ball, points A and B, and the desired straight line (dashed)
-    the path the hand has followed so far
-    the time, the gap between the arm and the ball, and CLEAR or COLLISION
+What it does
+    Builds docs/media/comparison.mp4 (basic run on the left, designed run on
+    the right) and a still frame at t = 4 s, docs/media/comparison_still.png.
+    Each frame shows:
+        the arm's collision meshes at the logged joint angles, red on contact
+        the ball, points A and B, and the desired straight line (dashed)
+        the path the hand has followed so far
+        a title line: time | clearance in mm | CLEAR or COLLISION
+    It is a replay of the logged data, so the runs can be seen without Gazebo.
 
-The gap is measured between the ball and the same collision meshes Gazebo uses
-for contact (arm_meshes.py), so COLLISION means the arm is touching the ball.
+How it fits with the other files
+    Uses  the CSVs from run_basic.py and run_avoid.py, plot_results.py
+          (load_run(), RUNS, POINT_A/B), arm_meshes.py (arm triangles and the
+          real gap) and avoidance.py (the ball).
 
-Saves docs/media/comparison.mp4 and a still frame, docs/media/comparison_still.png.
+How it works
+    1. Frame times: FPS frames per simulated second, so the video plays in
+       real time, plus a short hold at the start and the end.
+    2. For each frame, take the last logged row at or before that time
+       (frame_rows()).
+    3. Place the arm's triangles at that row's q (arm_meshes.arm_triangles())
+       and shade them by the angle to a fixed light (shade()).
+    4. The gap comes from arm_meshes.mesh_clearance(), the same meshes Gazebo
+       uses for contact. Below CONTACT (0.5 mm) the frame shows COLLISION and
+       the arm turns red.
+    5. matplotlib draws the frame and FFMpegWriter adds it to an H.264 video
+       that plays in any browser.
 
-Role in the project: a replay built from the logged data, so the runs can be
-seen without running Gazebo. Uses plot_results.py (loading the CSVs),
-arm_meshes.py (arm shape and gap) and avoidance.py (the ball).
-
+Run it after both controllers have run in Gazebo:
     /usr/bin/python3 scripts/animate_results.py
-
-Needs matplotlib and ffmpeg: sudo apt install python3-matplotlib ffmpeg
+Needs matplotlib and ffmpeg:  sudo apt install python3-matplotlib ffmpeg
 """
 
 import sys

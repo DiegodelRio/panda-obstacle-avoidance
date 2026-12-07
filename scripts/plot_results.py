@@ -1,28 +1,43 @@
 #!/usr/bin/python3
 """
-plot_results.py - Turns the saved runs into figures for the README and homepage.
+plot_results.py - Turns the two logged runs into the figures on the homepage.
 
-Role in the project: analysis after the simulation. It needs no Gazebo: only
-the CSV files the two run scripts saved, plus arm_meshes.py and avoidance.py to
-recompute the clearance from the logged joint angles.
+What it does
+    Reads results/basic_run.csv and results/avoid_run.csv (either may be
+    missing) and saves five PNG figures in docs/media/. It needs no Gazebo,
+    only the CSV files the run scripts saved.
 
-Reads results/basic_run.csv and results/avoid_run.csv (either one may be
-missing) and saves five PNG figures in docs/media/:
+        trajectories_xyz.png  desired vs actual x, y, z of the hand over time.
+                              The designed run lies on the dashed line; the
+                              basic run leaves it at 3.1 s.
+        paths_3d.png          the desired line, both hand paths and the ball.
+        tracking_error.png    distance between the hand and its target, on a
+                              log scale so both runs fit.
+        clearance.png         gap between the arm and the ball over time. The
+                              basic run drops to 0 (contact); the designed run
+                              stays above 67 mm.
+        joint_angles.png      the seven joint angles of both runs, which shows
+                              how differently the joints move for the same
+                              hand path.
 
-    trajectories_xyz.png   desired vs actual x, y and z of the hand over time
-    paths_3d.png           desired line, both actual paths and the ball in 3D
-    tracking_error.png     distance between the hand and its target over time
-    clearance.png          gap between the arm and the ball over time
-    joint_angles.png       the seven joint angles over time
+How it fits with the other files
+    Uses     the CSVs from run_basic.py and run_avoid.py, arm_meshes.py (the
+             real gap) and avoidance.py (the ball and the capsule gap).
+    Used by  animate_results.py reuses load_run(), RUNS and POINT_A/B.
 
-The clearance is recomputed from the logged joint angles with the arm's
-collision meshes (arm_meshes.py), the same shapes Gazebo uses for contact.
+How it works
+    1. load_run() reads a CSV into arrays: t, p_desired, p and q.
+    2. Tracking error = |p - p_desired| on every logged pass.
+    3. The gap to the ball is recomputed from each logged q with the collision
+       meshes (arm_meshes.mesh_clearance()), not taken from the CSV, because the
+       CSV holds the controller's capsule gap.
+    4. Each plot_*() function draws one figure; main() saves them and prints a
+       summary: largest and final error, and closest approach with the meshes
+       and with the capsules.
 
 Run it after both controllers have run in Gazebo:
-
     /usr/bin/python3 scripts/plot_results.py
-
-Needs matplotlib: sudo apt install python3-matplotlib
+Needs matplotlib:  sudo apt install python3-matplotlib
 """
 
 import sys

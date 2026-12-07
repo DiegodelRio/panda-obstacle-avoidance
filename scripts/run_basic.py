@@ -1,30 +1,85 @@
 #!/usr/bin/python3
 """
-run_basic.py - Moves the end-effector from A to B with the basic controller.
+run_basic.py - Moves the hand from A to B with the basic controller.
 
-Role in the project: the desired path, the basic controller and the control
-loop. run_avoid.py reuses the path, the constants and the loop structure, and
-only swaps the controller.
-    Uses:     kinematics.py (fk, space_jacobian), gz_panda.py (Gazebo
-              connection), path_markers.py (optional drawing in Gazebo).
-    Produces: results/basic_run.csv, one row per pass.
+What it does
+    Drives the Panda in Gazebo so the hand (end-effector) follows a straight
+    line from point A to point B in 8 s, pointing straight down the whole time,
+    then holds still at B for 1 s. The controller knows only the path. It has
+    no idea the ball is there, so the forearm runs into it: this is the run
+    that fails.
 
-Each pass of the control loop, about 100 times a second:
-    1. Read the joint angles q and Gazebo's clock    GzPanda.read_with_time()
-    2. Where the hand should be now: p_d and v_d     desired_motion(t)
-    3. Joint speeds that move the hand that way      basic_controller()
-    4. q_target += qdot * dt, sent to Gazebo         GzPanda.send()
+How it fits with the other files
+    Uses      kinematics.py (fk, space_jacobian), gz_panda.py (read and send
+              joint angles), path_markers.py (camera and path drawing only).
+    Used by   run_avoid.py, which reuses the path, the settings and this loop,
+              and swaps basic_controller() for designed_controller().
+    Produces  results/basic_run.csv, read by plot_results.py and
+              animate_results.py.
 
-Restart the simulator before each run so the arm begins at point A:
+How it works
+    main() checks that the arm is at A, then runs the loop below 100 times a
+    second until t = MOVE_TIME + HOLD_TIME. The step numbers are the same as in
+    the comments in the code and in the table on the homepage. Steps 6 and 7
+    exist only in the designed controller (run_avoid.py).
 
-    Terminal 1: bash run_sim.sh
-    Terminal 2: /usr/bin/python3 scripts/run_basic.py
+    Step 1. Read the joint angles q and the Gazebo time they were measured at.
+            dt is Gazebo time since the last pass, so if the computer is slow
+            the path slows down with the simulation instead of running ahead.
 
-Options: --view iso|front|top|side|none sets the camera before the run (default iso),
---no-markers skips drawing the paths in Gazebo, and --wait waits for Enter
-before moving the arm, so you can start a screen recording first.
+    Step 2. Where the hand should be now (desired_motion()). A quintic time
+            scaling s(t), with zero speed and acceleration at both ends, moves
+            the target smoothly along the line:
+                tau = t / MOVE_TIME,   s = 10 tau^3 - 15 tau^4 + 6 tau^5
+                p_d = A + s (B - A),   v_d = s_dot (B - A)
 
-Each run saves its data to results/basic_run.csv, which plot_results.py reads.
+    Steps 3 to 5 are basic_controller():
+
+    Step 3. Where the hand is: T = fk(q) gives its position p and orientation R.
+
+    Step 4. How joint speeds move the hand. The hand Jacobian J (6x7) is the
+            space Jacobian with v_s converted to the hand point:
+                J = [J_w ; J_v - [p] J_w]
+
+    Step 5. Joint speeds that follow the path. The wanted hand motion is the
+            path speed plus a correction that pulls the hand back if it drifts:
+                w_cmd = K_ORIENTATION e_R        (e_R from orientation_error())
+                v_cmd = v_d + K_POSITION (p_d - p)
+            The Panda has 7 joints for 6 hand coordinates, so many qdot give
+            the same hand motion. The pseudoinverse picks the smallest one:
+                qdot = J+ [w_cmd ; v_cmd],   J+ = J^T (J J^T)^-1
+
+    Step 8. Clip qdot to SPEED_LIMIT, add qdot * dt to the joint targets, clip
+            them to the joint limits and send them to Gazebo. There, each
+            joint's JointPositionController plugin moves the joint to its
+            target (physics runs at 1 kHz).
+
+    Step 9. Log the pass: one row of t, p_d, p and q.
+
+    Why it hits the ball: the pseudoinverse only cares about the hand. The one
+    spare degree of freedom (the elbow can swing around the shoulder-to-wrist
+    line without moving the hand) is set to whatever is smallest, and nothing
+    tells it the ball is in the way.
+
+Expected result (the logged run on the project page)
+    The forearm touches the ball at t = 3.1 s and stays pressed against it until
+    about 7.5 s, so the hand is pushed off the line. Largest tracking error
+    346.6 mm, final error 269.4 mm.
+
+Settings
+    POINT_A, POINT_B           path end points [m]. They match the dots in
+                               panda_world.sdf; START_POSE puts the hand at A.
+    MOVE_TIME, HOLD_TIME       time to go from A to B, and to stay at B [s].
+    LOOP_HZ                    passes per second.
+    K_POSITION, K_ORIENTATION  feedback gains [1/s].
+    SPEED_LIMIT, Q_MIN, Q_MAX  joint speed [rad/s] and angle [rad] limits.
+
+Run it (restart the simulator first, so the arm begins at A)
+    Terminal 1:  bash run_sim.sh
+    Terminal 2:  /usr/bin/python3 scripts/run_basic.py
+    Options:     --view iso|front|top|side|none   camera before the run
+                 --no-markers                      do not draw the paths
+                 --wait      wait for Enter before moving (to start a recording)
 """
 
 import csv
@@ -102,9 +157,10 @@ def desired_motion(t):
 def orientation_error(R, R_desired):
     """Return the small rotation vector [rad] that turns R toward R_desired.
 
-    R and R_desired are 3x3 rotation matrices in the base frame. Each column of R is one of the hand's axes. Crossing it with its desired
-    direction gives a vector along the rotation that lines the two up, so half
-    the sum over the three axes is the rotation still needed.
+    R and R_desired are 3x3 rotation matrices in the base frame. Each column of
+    R is one of the hand's axes. Crossing it with its desired direction gives a
+    vector along the rotation that lines the two up, so half the sum over the
+    three axes is the rotation still needed:  e_R = 1/2 sum_i r_i x r_d,i
     """
     error = np.zeros(3)
     for i in range(3):
@@ -118,26 +174,23 @@ def basic_controller(q, p_desired, v_desired):
     q: seven joint angles [rad]. p_desired [m] and v_desired [m/s] come from
     desired_motion(). The hand is kept pointing down (HAND_DOWN).
     """
-    # Where the hand is now.
+    # Step 3. Where the hand is now.
     T = fk(q)
     R = T[:3, :3]
     p = T[:3, 3]
 
-    # Space Jacobian: twist = J_s @ qdot, with rows (w, v_s).
+    # Step 4. Hand Jacobian: rows (w, p_dot), with p_dot = v_s - [p] w.
     J_s = space_jacobian(q)
     J_w = J_s[:3, :]
     J_vs = J_s[3:, :]
-
-    # Change v_s to the velocity of the hand point itself: p_dot = v_s - [p] w.
     J = np.vstack([J_w, J_vs - skew(p) @ J_w])
 
-    # Desired hand motion, plus feedback that corrects any drift.
+    # Step 5. Wanted hand motion: the path speed plus a drift correction.
     w_command = K_ORIENTATION * orientation_error(R, HAND_DOWN)
     v_command = v_desired + K_POSITION * (p_desired - p)
     twist = np.concatenate([w_command, v_command])
 
-    # 7 joints and 6 numbers to control, so many joint speeds give this twist.
-    # The pseudoinverse (Lecture 16), J+ = J^T (J J^T)^-1, picks the smallest.
+    # The smallest joint speeds that give it: the pseudoinverse (Lecture 16).
     J_pinv = J.T @ np.linalg.inv(J @ J.T)
     return J_pinv @ twist
 
@@ -193,9 +246,7 @@ def main(argv=None):
         panda.send(q_target)
         time.sleep(DT)
 
-    # Time comes from Gazebo's clock, not the computer's. If Gazebo runs slower
-    # than real time (for example while a screen recorder runs), the path slows
-    # down with it, so the arm never falls behind and has to catch up.
+    # t and dt come from Gazebo's clock, not the computer's (Step 1 in the header).
     log = []
     _, _, start = panda.read_with_time()
     previous = start
@@ -206,7 +257,7 @@ def main(argv=None):
         next_pass += DT
         time.sleep(max(0.0, next_pass - time.monotonic()))
 
-        # Read the measured joint angles and the Gazebo time they belong to.
+        # Step 1. Joint angles and the Gazebo time they were measured at.
         q, _, now = panda.read_with_time()
         q = np.array(q)
         dt = now - previous  # Gazebo time since the last pass [s]
@@ -217,19 +268,22 @@ def main(argv=None):
         if t > MOVE_TIME + HOLD_TIME:
             break
 
-        # Compare where the end-effector should be with where it is.
+        # Step 2. Where the hand should be now. p (where it is) is for the log
+        # and the drawing.
         p_desired, v_desired = desired_motion(t)
         p = fk(q)[:3, 3]
         markers.update(p_desired, p)
 
-        # Ask the controller for joint speeds, within the speed limit.
+        # Steps 3 to 5. Joint speeds from the controller.
         qdot = basic_controller(q, p_desired, v_desired)
-        qdot = np.clip(qdot, -SPEED_LIMIT, SPEED_LIMIT)
 
-        # Move the joint targets forward by the Gazebo time step, within the joint limits.
+        # Step 8. Limit the speeds, move the targets forward within the joint
+        # limits, and send them to Gazebo.
+        qdot = np.clip(qdot, -SPEED_LIMIT, SPEED_LIMIT)
         q_target = np.clip(q_target + qdot * dt, Q_MIN, Q_MAX)
         panda.send(q_target)
 
+        # Step 9. Log the pass.
         log.append([t, *p_desired, *p, *q])
 
     markers.stop()

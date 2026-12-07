@@ -411,7 +411,10 @@ Data saved to /home/diego-tower/panda-obstacle-avoidance/results/avoid_run.csv</
       <figcaption>How the files connect. Solid arrows carry the data the controllers depend on. Dashed arrows are display only: <code>path_markers.py</code> runs in its own process, and the controllers work the same without it. <code>avoidance.py</code> is used only by the designed controller.</figcaption>
     </figure>
 
-    <div class="prose"><h3>The files</h3></div>
+    <div class="prose">
+      <h3>The files</h3>
+      <p>Each script starts with a header that explains it in the same order: what it does, how it fits with the other files, how it works step by step with the equations, what result to expect, and how to run it. The code itself only has short comments where a line needs one.</p>
+    </div>
     <div class="table-scroll">
       <table class="text-table">
         <thead>
@@ -446,7 +449,7 @@ Data saved to /home/diego-tower/panda-obstacle-avoidance/results/avoid_run.csv</
 
     <div class="prose">
       <h3>One pass of the control loop</h3>
-      <p>The loop in <code>main()</code> of <code>run_basic.py</code> and <code>run_avoid.py</code> runs about 100 times a second of simulated time. Steps 6 and 7 happen only in the designed controller; everything else is shared.</p>
+      <p>The loop in <code>main()</code> of <code>run_basic.py</code> and <code>run_avoid.py</code> runs about 100 times a second of simulated time. Steps 6 and 7 happen only in the designed controller; everything else is shared. The comments in both scripts use the same step numbers.</p>
     </div>
     <div class="table-scroll">
       <table class="text-table">
@@ -469,7 +472,7 @@ Data saved to /home/diego-tower/panda-obstacle-avoidance/results/avoid_run.csv</
 
     <div class="prose">
       <h3>The core of the designed controller</h3>
-      <p><code>designed_controller()</code> from <code>run_avoid.py</code>, exactly as it is in the repository. Part 1 is the whole basic controller; parts 2 and 3 are the only additions.</p>
+      <p><code>designed_controller()</code> from <code>run_avoid.py</code>, exactly as it is in the repository. Part 1 is the whole basic controller (steps 3 to 5); parts 2 and 3 (steps 6 and 7) are the only additions.</p>
     </div>
 <pre class="code"><code>def designed_controller(q, p_desired, v_desired):
 <span class="c">    &quot;&quot;&quot;Return seven joint speeds [rad/s] that track the path and avoid the ball.</span>
@@ -477,8 +480,7 @@ Data saved to /home/diego-tower/panda-obstacle-avoidance/results/avoid_run.csv</
 <span class="c">    Same inputs as basic_controller() in run_basic.py: q [rad], p_desired [m]</span>
 <span class="c">    and v_desired [m/s].</span>
 <span class="c">    &quot;&quot;&quot;</span>
-    <span class="c"># Part 1: the same tracking term as the basic controller. J and J_pinv are</span>
-    <span class="c"># kept for Part 3.</span>
+    <span class="c"># Part 1, steps 3 to 5: track the path, exactly as basic_controller().</span>
     T = fk(q)
     R = T[:3, :3]
     p = T[:3, 3]
@@ -495,12 +497,12 @@ Data saved to /home/diego-tower/panda-obstacle-avoidance/results/avoid_run.csv</
     J_pinv = J.T @ np.linalg.inv(J @ J.T)
     qdot_track = J_pinv @ twist
 
-    <span class="c"># Part 2: the push away from the ball.</span>
+    <span class="c"># Part 2, step 6: the push away from the ball.</span>
     clearance, c, n, k = arm_clearance(q)
     J_c = point_jacobian(J_s, c, k)
     qdot_avoid = avoidance_velocity(clearance, J_c, n)
 
-    <span class="c"># Part 3: N = I - J+ J removes any part of the push that would move the hand</span>
+    <span class="c"># Part 3, step 7: keep only the part of the push that does not move the hand</span>
     <span class="c"># (J N = 0), so the hand still follows the path while the elbow moves away.</span>
     N = np.eye(7) - J_pinv @ J
     return qdot_track + N @ qdot_avoid</code></pre>
@@ -623,7 +625,7 @@ Data saved to /home/diego-tower/panda-obstacle-avoidance/results/avoid_run.csv</
   <section class="wrap" id="run" aria-labelledby="run-title">
     <div class="prose">
       <h2 id="run-title">Run it yourself</h2>
-      <p>On Ubuntu with Gazebo Harmonic and its Python bindings installed (full steps are in the <a href="https://github.com/DiegodelRio/panda-obstacle-avoidance#install">README</a>):</p>
+      <p>On Ubuntu with Gazebo Harmonic and its Python bindings, NumPy, matplotlib and ffmpeg installed (full steps are in the <a href="https://github.com/DiegodelRio/panda-obstacle-avoidance#install">README</a>):</p>
     </div>
 <pre><code>git clone https://github.com/DiegodelRio/panda-obstacle-avoidance.git
 cd panda-obstacle-avoidance</code></pre>

@@ -1,11 +1,27 @@
 #!/usr/bin/python3
 """
-test_kinematics.py - Checks kinematics.py without running Gazebo.
+test_kinematics.py - Checks kinematics.py without Gazebo.
 
+What it does
+    Runs five checks on kinematics.py, prints PASS or FAIL for each, and stops
+    at the first one that fails. Needs only NumPy, so it runs on any computer.
+
+The checks
+    Screw axes and M   every rotation axis w has length 1, and M holds a
+                       valid rotation.
+    skew()             [w] b equals the cross product w x b.
+    exp_screw()        a zero angle gives the identity, and a half turn about
+                       a vertical line through (1, 0, 0) carries the origin to
+                       (2, 0, 0).
+    fk()               at the Panda's home pose and at the start pose, the
+                       hand is where the model files put it (within 1 mm) and
+                       points straight down.
+    space_jacobian()   at 20 random poses, each column matches a numerical
+                       derivative of fk(): nudge joint i by +-1e-5 rad and read
+                       the twist from (dT/dq_i) T^-1.
+
+Run it:
     /usr/bin/python3 scripts/test_kinematics.py
-
-It compares fk() with two poses from the Panda's model files, and the space
-Jacobian with one estimated numerically. It stops at the first check that fails.
 """
 
 import numpy as np

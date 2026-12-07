@@ -1,31 +1,63 @@
 #!/usr/bin/python3
 """
-run_avoid.py - Moves the end-effector from A to B with the designed controller.
+run_avoid.py - Moves the hand from A to B with the designed controller.
 
-The designed controller is the basic controller plus a null-space term:
+What it does
+    The same task as run_basic.py: the hand follows the straight line from A
+    to B in 8 s, pointing down, then holds at B for 1 s. This controller also
+    keeps the arm away from the ball, by swinging the elbow with the arm's
+    spare degree of freedom. This is the run that succeeds.
 
-    qdot = J+ [w_cmd; v_cmd]  +  (I - J+ J) qdot_avoid
+How it fits with the other files
+    Uses      run_basic.py (the path, the settings and orientation_error()),
+              kinematics.py, avoidance.py (gap to the ball and the push),
+              gz_panda.py, path_markers.py.
+    Produces  results/avoid_run.csv: the same columns as basic_run.csv plus the
+              capsule gap, read by plot_results.py and animate_results.py.
+    Checked   test_avoid.py runs designed_controller() on the whole move in
+              Python and checks that the push never moves the hand.
 
-The first term tracks the A-to-B path exactly as in run_basic.py. The second
-term pushes the arm away from the ball, and (I - J+ J) keeps that push from
-moving the hand.
+How it works
+    main() is the same loop as in run_basic.py, with the same step numbers as
+    the homepage table. Only the controller changes: designed_controller()
+    replaces basic_controller() and adds steps 6 and 7.
 
-Role in the project: the designed controller. The path, the constants and the
-loop are the same as in run_basic.py; only the controller function differs.
-    Uses:     run_basic.py (path and constants), kinematics.py, avoidance.py
-              (distance to the ball and the push), gz_panda.py, path_markers.py.
-    Produces: results/avoid_run.csv, one row per pass.
+        qdot = J+ [w_cmd ; v_cmd]  +  (I - J+ J) qdot_avoid
 
-Restart the simulator before each run so the arm begins at point A:
+    The first term is Part 1 below, the second is Parts 2 and 3. The same
+    labels are on the comments in designed_controller().
 
-    Terminal 1: bash run_sim.sh
-    Terminal 2: /usr/bin/python3 scripts/run_avoid.py
+    Part 1, steps 3 to 5. Track the path: exactly the basic controller (see
+        run_basic.py). J and J+ are kept for Part 3.
 
-Options: --view iso|front|top|side|none sets the camera before the run (default iso),
---no-markers skips drawing the paths in Gazebo, and --wait waits for Enter
-before moving the arm, so you can start a screen recording first.
+    Part 2, step 6. Push away from the ball (avoidance.py): find the point c
+        of the arm closest to the ball, the gap d and the direction n, then
+            qdot_avoid = K_AVOID * max(0, D_SAFE - d) / D_SAFE * J_c^T n
+        The push is 0 when the arm is more than D_SAFE = 0.30 m away.
 
-Each run saves its data to results/avoid_run.csv, which plot_results.py reads.
+    Part 3, step 7. Keep the push from moving the hand. N = I - J+ J projects
+        any joint speed onto the null space of J:
+            J N = J - J J^T (J J^T)^-1 J = 0
+        so J qdot is the same as in Part 1 and the hand follows the same line.
+        With 7 joints and 6 hand coordinates the null space has one direction:
+        the elbow swinging around the shoulder-to-wrist line. The push can only
+        use that motion, so the elbow turns away from the ball while the hand
+        stays on the path.
+
+Expected result (the logged run on the project page)
+    The hand stays on the line: largest tracking error 2.2 mm, final 0.0 mm.
+    The arm never touches the ball. Its closest approach is 67.6 mm, at the
+    start pose (87.0 mm in the capsule model, which is thinner than the real
+    meshes), and the gap opens to about 117 mm by t = 1.9 s.
+
+Settings
+    D_SAFE and K_AVOID are in avoidance.py. Everything else (path, timing,
+    gains, limits) is imported from run_basic.py, so both runs match.
+
+Run it (restart the simulator first, so the arm begins at A)
+    Terminal 1:  bash run_sim.sh
+    Terminal 2:  /usr/bin/python3 scripts/run_avoid.py
+    Options:     the same as run_basic.py (--view, --no-markers, --wait).
 """
 
 import csv
@@ -69,8 +101,7 @@ def designed_controller(q, p_desired, v_desired):
     Same inputs as basic_controller() in run_basic.py: q [rad], p_desired [m]
     and v_desired [m/s].
     """
-    # Part 1: the same tracking term as the basic controller. J and J_pinv are
-    # kept for Part 3.
+    # Part 1, steps 3 to 5: track the path, exactly as basic_controller().
     T = fk(q)
     R = T[:3, :3]
     p = T[:3, 3]
@@ -87,12 +118,12 @@ def designed_controller(q, p_desired, v_desired):
     J_pinv = J.T @ np.linalg.inv(J @ J.T)
     qdot_track = J_pinv @ twist
 
-    # Part 2: the push away from the ball.
+    # Part 2, step 6: the push away from the ball.
     clearance, c, n, k = arm_clearance(q)
     J_c = point_jacobian(J_s, c, k)
     qdot_avoid = avoidance_velocity(clearance, J_c, n)
 
-    # Part 3: N = I - J+ J removes any part of the push that would move the hand
+    # Part 3, step 7: keep only the part of the push that does not move the hand
     # (J N = 0), so the hand still follows the path while the elbow moves away.
     N = np.eye(7) - J_pinv @ J
     return qdot_track + N @ qdot_avoid
@@ -150,20 +181,18 @@ def main(argv=None):
         panda.send(q_target)
         time.sleep(DT)
 
-    # Time comes from Gazebo's clock, not the computer's. If Gazebo runs slower
-    # than real time (for example while a screen recorder runs), the path slows
-    # down with it, so the arm never falls behind and has to catch up.
+    # t and dt come from Gazebo's clock, not the computer's (see run_basic.py).
     log = []
     _, _, start = panda.read_with_time()
     previous = start
     next_pass = time.monotonic()
 
     while True:
-        # Wait for the next pass so the loop stays at the loop rate.
+        # Wait for the next pass so the loop stays at LOOP_HZ.
         next_pass += DT
         time.sleep(max(0.0, next_pass - time.monotonic()))
 
-        # Read the measured joint angles and the Gazebo time they belong to.
+        # Step 1. Joint angles and the Gazebo time they were measured at.
         q, _, now = panda.read_with_time()
         q = np.array(q)
         dt = now - previous  # Gazebo time since the last pass [s]
@@ -174,20 +203,23 @@ def main(argv=None):
         if t > MOVE_TIME + HOLD_TIME:
             break
 
-        # Compare where the end-effector should be with where it is.
+        # Step 2. Where the hand should be now. p (where it is) is for the log
+        # and the drawing.
         p_desired, v_desired = desired_motion(t)
         p = fk(q)[:3, 3]
         clearance = arm_clearance(q)[0]  # for the log
         markers.update(p_desired, p)
 
-        # Ask the controller for joint speeds, within the speed limit.
+        # Steps 3 to 7. Joint speeds from the designed controller.
         qdot = designed_controller(q, p_desired, v_desired)
-        qdot = np.clip(qdot, -SPEED_LIMIT, SPEED_LIMIT)
 
-        # Move the joint targets forward by the Gazebo time step, within the joint limits.
+        # Step 8. Limit the speeds, move the targets forward within the joint
+        # limits, and send them to Gazebo.
+        qdot = np.clip(qdot, -SPEED_LIMIT, SPEED_LIMIT)
         q_target = np.clip(q_target + qdot * dt, Q_MIN, Q_MAX)
         panda.send(q_target)
 
+        # Step 9. Log the pass.
         log.append([t, *p_desired, *p, *q, clearance])
 
     markers.stop()

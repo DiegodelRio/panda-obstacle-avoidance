@@ -1,20 +1,38 @@
 """
-gz_panda.py - Connection between Python and the Panda in Gazebo.
+gz_panda.py - The connection between Python and the Panda in Gazebo.
 
-This file only moves numbers in and out of the simulator. It has no kinematics
-or control logic, so the controllers can stay in plain NumPy and be tested
-without Gazebo.
+What it does
+    Moves numbers in and out of the simulator, and nothing else: it reads the
+    seven joint angles from Gazebo and sends seven joint targets back. It has
+    no kinematics or control, so the controllers stay in plain NumPy and can
+    be tested without Gazebo.
 
-Data flow:
-    Gazebo -> JointStatePublisher plugin -> joint_state topic -> read()
-    send() -> /panda/jointN/cmd_pos topics -> JointPositionController plugins
+How it fits with the other files
+    Used by  run_basic.py, run_avoid.py and check_motion.py. Nothing else talks
+             to Gazebo's joints.
+    Uses     gz-transport13 and gz.msgs10, Gazebo's own messaging library and
+             its Python bindings. ROS is not involved.
 
-Used by: run_basic.py, run_avoid.py and check_motion.py. Nothing else talks to
-Gazebo's joints.
+How it works
+    Reading (Gazebo to Python)
+        The JointStatePublisher plugin in model.sdf publishes every joint's
+        angle and speed on STATE_TOPIC, stamped with Gazebo's simulation time.
+        gz-transport calls _on_state() on its own background thread for each
+        message. _on_state() sorts the joints by name and stores them with the
+        time stamp. read() and read_with_time() return a copy of the newest
+        values. A lock keeps the two threads from seeing a half-written state.
 
-ROS is not involved. Everything goes through gz-transport, Gazebo's own
-messaging library. Run scripts that import this file with /usr/bin/python3,
-because the gz Python packages are installed for the system Python.
+    Writing (Python to Gazebo)
+        send() publishes one number per joint on /panda/jointN/cmd_pos. Each
+        joint's JointPositionController plugin in model.sdf moves that joint
+        toward the number, at most 1.5 rad/s.
+
+    Why the time stamp matters: the controllers use Gazebo's time, not the
+    computer's, to compute dt. If the simulation runs slower than real time
+    (for example during a screen recording), the path slows down with it.
+
+Run scripts that import this file with /usr/bin/python3, because the gz Python
+packages are installed for the system Python, not for conda or a venv.
 """
 
 import threading
@@ -43,9 +61,7 @@ class GzPanda:
         # for as long as this object does.
         self._node = Node()
 
-        # gz-transport calls _on_state from its own thread while the main
-        # program calls read(). The lock stops read() from seeing a half-updated
-        # state.
+        # Written by gz-transport's thread (_on_state), read by the main program.
         self._lock = threading.Lock()
         self._q = None
         self._qd = None

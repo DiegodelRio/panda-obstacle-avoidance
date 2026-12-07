@@ -1,12 +1,30 @@
 #!/usr/bin/python3
 """
-test_avoid.py - Checks avoidance.py and run_avoid.py without running Gazebo.
+test_avoid.py - Checks avoidance.py and the designed controller without Gazebo.
 
+What it does
+    Runs five checks, prints PASS or FAIL for each, and stops at the first one
+    that fails. Needs only NumPy, so it runs on any computer.
+
+The checks
+    point_now()                 a point stays put at zero pose, and a point on
+                                the hand moves exactly as fk() says.
+    closest_point_on_segment()  a point beside the middle and points past each
+                                end of a segment.
+    point_jacobian()            at 10 random poses, J_c matches a numerical
+                                derivative of the point's position.
+    avoidance_velocity()        0 beyond D_SAFE, and half strength at D_SAFE/2.
+    designed_controller()       1. At the start pose, the designed and basic
+                                   controllers give different joint speeds but
+                                   the same hand motion (J qdot), which proves
+                                   the push is in the null space.
+                                2. The whole 9 s move, simulated in Python with
+                                   q += qdot dt: the hand stays within 2 mm of
+                                   the path and the capsules stay more than
+                                   50 mm from the ball.
+
+Run it:
     /usr/bin/python3 scripts/test_avoid.py
-
-It stops at the first check that fails. The last check runs the whole A-to-B
-move in Python with the designed controller, and checks that the hand stays on
-the path and the arm stays clear of the ball.
 """
 
 import numpy as np
